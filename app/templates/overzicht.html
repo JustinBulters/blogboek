@@ -1,0 +1,18 @@
+{% extends "basis.html" %}
+{% block title %}Overzicht dag {{ day }}, Blogboek{% endblock %}
+{% block main %}
+<div class="pagehead">
+  <h1>Overzicht</h1>
+  <nav class="switch" aria-label="Dag">
+    {% for d in (1, 2) %}<a href="/?dag={{ d }}" {% if d == day %}aria-current="true"{% endif %}>Dag {{ d }}</a>{% endfor %}
+  </nav>
+  {% if deadline %}<p class="clock" data-deadline="{{ deadline }}"></p>{% endif %}
+</div>
+<form method="post" action="/koppel" class="entry">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="dag" value="{{ day }}">
+  <label class="short">Koppelnummer <input name="number" inputmode="numeric" pattern="[0-9]{1,5}" required autocomplete="off" data-key="k"></label>
+  <label class="wide">Blogadres <input name="url" inputmode="url" autocomplete="off" autocapitalize="none" placeholder="Leeg laten om het vaste adres te gebruiken"></label>
+  <button class="primary">Lees blog van dag {{ day }}</button>
+</form>
+<div id="tabel" data-refresh="/overzicht/tabel?dag={{ day }}&amp;filter={{ chosen }}&amp;categorie={{ category|urlencode }}">{% include "_tabel.html" %}</div>
+{% endblock %}

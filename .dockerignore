@@ -1,0 +1,12 @@
+.git
+.env
+.env.*
+data
+tests
+docs
+deploy
+_releases
+**/__pycache__
+*.csv
+*.zip
+*.pdf

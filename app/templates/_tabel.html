@@ -1,0 +1,43 @@
+<div class="progress">
+  <p><strong>{{ done }} van {{ all }}</strong> bevestigd voor dag {{ day }}{% if ready %}, {{ ready }} klaar om te beoordelen{% endif %}</p>
+  <progress max="{{ all or 1 }}" value="{{ done }}">{{ done }} van {{ all }}</progress>
+  <form method="post" action="/volgende/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button {% if not ready %}disabled{% endif %}>Beoordeel het volgende blog</button></form>
+</div>
+{% if ai_message %}<p class="notice fout">De AI-beoordeling is gestopt. {{ ai_message }}</p>{% endif %}
+<div class="filters">
+  <nav aria-label="Filter">
+  {% for key, label in filters.items() %}<a href="/?dag={{ day }}&amp;filter={{ key }}&amp;categorie={{ category|urlencode }}" {% if key == chosen %}aria-current="true"{% endif %}>{{ label }} <span>{{ counts[key] }}</span></a>{% endfor %}
+  </nav>
+  <nav aria-label="Categorie">
+    <a href="/?dag={{ day }}&amp;filter={{ chosen }}" {% if not category %}aria-current="true"{% endif %}>Alle categorieën</a>
+    {% for c in categories %}<a href="/?dag={{ day }}&amp;filter={{ chosen }}&amp;categorie={{ c|urlencode }}" {% if c == category %}aria-current="true"{% endif %}>{{ c|capitalize }}</a>{% endfor %}
+  </nav>
+</div>
+{% if pairs %}
+<div class="scroll"><table class="list">
+  <thead><tr><th>Koppel</th><th>Status</th><th class="num">Punten</th><th>Let op</th><th>Momentopname</th><th><span class="sr">Acties</span></th></tr></thead>
+  <tbody>
+  {% for p in pairs %}
+  <tr class="is-{{ p.status }}">
+    <th scope="row"><a href="/beoordelen/{{ p.number }}/{{ day }}">{{ p.number }}</a> <small>{{ p.category }}</small></th>
+    <td><span class="status {{ p.status }}">{{ p.status_label }}</span>{% if p.claimer %} <small>{{ p.claimer }}</small>{% endif %}
+      {% if p.message and p.status in ('onleesbaar', 'leeg', 'wacht') %}<small class="block">{{ p.message }}</small>{% endif %}</td>
+    <td class="num">{% if p.points is not none %}<span class="{{ '' if p.confirmed_at else 'proposal' }}">{{ p.points|nl }}</span> <small>van {{ p.max|nl }}{% if not p.confirmed_at %}, voorlopig{% endif %}</small>{% endif %}</td>
+    <td>{% for f in p.flags %}<span class="flag {{ f }}">{{ FLAGS[f] }}</span> {% endfor %}</td>
+    <td>{% if p.taken_at %}{{ p.taken_at|moment }}{% endif %}</td>
+    <td class="actions">
+      {% if p.status == 'bevestigd' %}<a href="/beoordelen/{{ p.number }}/{{ day }}">Bekijk</a>
+      {% elif p.claimed_by == user.id %}<a class="button" href="/beoordelen/{{ p.number }}/{{ day }}">Ga verder</a>
+      {% elif p.claimed_by %}<a href="/beoordelen/{{ p.number }}/{{ day }}">Bekijk</a>
+      {% else %}
+        {% if p.url and p.status != 'bezig' %}<form method="post" action="/momentopname/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">{{ 'Lees opnieuw' if p.snapshot_id or p.status == 'onleesbaar' else 'Lees blog' }}</button></form>{% endif %}
+        <form method="post" action="/claim/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Beoordeel</button></form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% elif all %}<p class="empty">Geen koppels met dit filter.</p>
+{% else %}<p class="empty">Er staan nog geen koppels in de lijst. Vul hierboven een koppelnummer in{% if user.role == 'admin' %}, of <a href="/admin#koppels">importeer een CSV-bestand</a>{% endif %}.</p>
+{% endif %}

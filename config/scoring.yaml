@@ -1,0 +1,102 @@
+# Scoring model for Winterhike blogs (article 11 of the rules).
+# This file is only the starting point: on the first start it is stored in the
+# database as version 1. After that, admins change it in /admin and every change
+# becomes a new version. Texts are Dutch because judges and the AI read them.
+
+naam: Winterhike blogboek 2026
+
+# Used when only a pair number is entered. {letter} and {nummer} are filled in.
+url_patroon: "https://wh26-{letter}{nummer}.blogspot.com"
+
+# The first digit of the pair number decides the category.
+categorieen:
+  junioren: {letter: j, eerste_cijfer: 1}
+  senioren: {letter: s, eerste_cijfer: 2}
+  veteranen: {letter: v, eerste_cijfer: 3}
+
+# Fixed maximum per day from article 11. The criteria must add up to this.
+maximum: {1: 30, 2: 20}
+
+# Dutch local time from which new posts belong to day 2. Used when a day 1 snapshot is
+# taken too late, or when there is no day 1 snapshot to compare with.
+dag2_vanaf: "2026-12-29T06:00"
+
+# Blog gets the flag "verschil" when both AI runs differ by more than this many points.
+verschil_drempel: 3
+
+# Posts per day. "Every post" is counted against this list.
+posten:
+  1: [Post 1, Post 2, Post 3, Post 4]
+  2: [Post 1, Post 2, Post 3, Post 4]
+# Optional, only for categories that differ, for example:
+# posten_per_categorie:
+#   veteranen: {1: [Post 1, Post 2, Post 3]}
+
+# Judge-only items on top of the blog points, 0 to 10 points each: number per day.
+schetsen:
+  standaard: {1: 0, 2: 0}
+opdrachten:
+  standaard: {1: 0, 2: 0}
+
+# soort: onderdelen  yes/no checks with their own points
+#        per_post    the same yes/no checks for every post; points = share of checks met
+#        niveaus     one level is chosen
+#        vrij        the judge gives points directly
+# artikel11: true    this part counts for the verdict on article 11
+criteria:
+  - id: introductie
+    artikel11: true
+    naam: Voorstellen van het koppel
+    soort: onderdelen
+    beoordelaar: ai
+    max: {1: 5}
+    onderdelen:
+      - {id: wie, tekst: "Vertelt wie ze zijn", punten: 2}
+      - {id: groep, tekst: "Noemt de scoutinggroep", punten: 1}
+      - {id: rol, tekst: "Vertelt wat ze bij scouting doen", punten: 2}
+
+  - id: verslag
+    artikel11: true
+    naam: Verslag van route en posten
+    soort: per_post
+    beoordelaar: ai
+    max: {1: 10, 2: 8}
+    onderdelen:
+      - {id: route, kort: Route, tekst: "Vertelt over de route naar deze post"}
+      - {id: post, kort: Post, tekst: "Vertelt over de post zelf"}
+      - {id: activiteit, kort: Activiteit, tekst: "Vertelt wat ze op de post hebben gedaan"}
+
+  - id: chronologisch
+    naam: Chronologische volgorde
+    soort: niveaus
+    beoordelaar: ai
+    max: {1: 2, 2: 2}
+    niveaus:
+      - {punten: 0, tekst: "De volgorde van de dag is niet te volgen"}
+      - {punten: 1, tekst: "De volgorde is grotendeels te volgen, maar delen staan door elkaar of missen"}
+      - {punten: 2, tekst: "Het verslag volgt de dag van start tot eind"}
+
+  - id: opdrachten_in_blog
+    artikel11: true
+    naam: Opdrachten opgenomen in het blog
+    soort: niveaus
+    beoordelaar: ai
+    uitleg: Alleen of de opdrachten in het blog staan. De kwaliteit telt hier niet mee.
+    max: {1: 3, 2: 2}
+    niveaus:
+      1:
+        - {punten: 0, tekst: "Geen opdrachten in het blog"}
+        - {punten: 1, tekst: "Een enkele opdracht wordt genoemd, zonder uitwerking"}
+        - {punten: 2, tekst: "Een deel van de opdrachten is uitgewerkt"}
+        - {punten: 3, tekst: "De opdrachten zijn uitgewerkt, elk in een eigen bericht of duidelijk eigen deel"}
+      2:
+        - {punten: 0, tekst: "Geen opdrachten in het blog"}
+        - {punten: 1, tekst: "Een deel van de opdrachten is uitgewerkt"}
+        - {punten: 2, tekst: "De opdrachten zijn uitgewerkt, elk in een eigen bericht of duidelijk eigen deel"}
+
+  - id: opmaak
+    naam: Opmaak en creativiteit
+    soort: vrij
+    beoordelaar: mens
+    uitleg: Kijk naar foto's, indeling, leesplezier en eigen ideeën.
+    max: {1: 10, 2: 8}

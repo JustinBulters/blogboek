@@ -1,0 +1,24 @@
+# Secrets and participant data never go into this public repo.
+.env
+.env.*
+!.env.example
+data/
+*.csv
+!example.csv
+*.sqlite
+*.sqlite-*
+*.db
+*.zip
+*.pdf
+backups/
+uploads/
+*.log
+*.key
+*.pem
+deploy/*.local.*
+
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/

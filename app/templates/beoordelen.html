@@ -1,0 +1,107 @@
+{% extends "basis.html" %}
+{% block title %}Koppel {{ p.number }} dag {{ day }}, Blogboek{% endblock %}
+{% block body_class %}judge{% endblock %}
+{% macro quote(run, key) %}{% set text = run.quotes.get(key) %}{% if text %}<button type="button" class="quote{{ ' missing' if key in run.missing_quotes }}" {% if key not in run.missing_quotes %}data-quote="{{ text }}"{% else %}disabled{% endif %}>{{ text }}</button>{% if key in run.missing_quotes %}<small class="warn">Staat niet letterlijk in het blog</small>{% endif %}{% endif %}{% endmacro %}
+{% macro check(field, id, label, text) %}
+{% set votes = field.ai_runs|map(attribute='checks')|map(attribute=id)|list %}
+<label class="check{{ ' split' if votes|unique|list|length > 1 }}" {% if text %}title="{{ text }}"{% endif %}>
+  <input type="checkbox" data-check="{{ id }}" {{ 'checked' if field.checks.get(id) }} {{ 'disabled' if not mine }}>
+  <span>{{ label }}</span>{% if votes|unique|list|length > 1 %}<small>AI oneens</small>{% endif %}
+</label>
+{% endmacro %}
+{% block main %}
+<div class="pagehead">
+  <h1>Koppel {{ p.number }}</h1>
+  <p>{{ p.category|capitalize }}, dag {{ day }}. <span class="status {{ p.status }}">{{ p.status_label }}</span>{% if p.claimer and not mine %} door {{ p.claimer }}{% endif %}</p>
+  <nav class="switch" aria-label="Dag">{% for d in (1, 2) %}<a href="/beoordelen/{{ p.number }}/{{ d }}" {% if d == day %}aria-current="true"{% endif %}>Dag {{ d }}</a>{% endfor %}</nav>
+  {% if deadline %}<p class="clock" data-deadline="{{ deadline }}"></p>{% endif %}
+</div>
+{% if p.flags or suspicious %}
+<div class="flags">{% for f in p.flags %}<span class="flag {{ f }}">{{ FLAGS[f] }}</span> {% endfor %}
+{% for s in suspicious %}<p>De AI vond een aanwijzing in het blog die de beoordeling probeert te sturen: <q>{{ s }}</q></p>{% endfor %}</div>
+{% endif %}
+<div class="tabs" role="group" aria-label="Weergave"><button type="button" data-view="blog">Blog</button><button type="button" data-view="score">Beoordeling</button></div>
+<div class="columns">
+<section class="blog" aria-label="Momentopname van het blog">
+  {% if snapshot %}
+  <p class="meta">Opgenomen op {{ snapshot.taken_at|moment('%d-%m om %H:%M') }}{% if snapshot.url %}, <a href="{{ snapshot.url }}" target="_blank" rel="noopener noreferrer">open het blog zelf</a>{% endif %}{% if snapshot.file %}, <a href="/pdf/{{ snapshot.id }}" target="_blank" rel="noopener">open de PDF</a>{% endif %}.
+  Tekst en indeling zijn vastgelegd. Foto's komen live van het blog en kunnen later anders zijn.{% if p.message %} {{ p.message }}{% endif %}</p>
+  {% if day == 2 %}<p class="meta">Berichten van dag 1 zijn ingeklapt en tellen niet mee.</p>{% endif %}
+  {% for post in content %}
+  {% if post.state == 'same' %}<details class="post old"><summary>{{ post.title or 'Zonder titel' }} <small>{{ 'na de grens van dag 2' if day == 1 else 'dag 1' }}</small></summary>{{ post.html|clean|safe }}</details>
+  {% else %}
+  <article class="post">
+    <h2>{{ post.title or 'Zonder titel' }}</h2>
+    <p class="meta">{% if post.kind == 'page' %}Vaste pagina. {% endif %}{% if post.published %}Geplaatst {{ post.published|moment('%d-%m om %H:%M') }}{% endif %}{% if post.updated and post.updated|moment != post.published|moment %}, gewijzigd {{ post.updated|moment('%d-%m om %H:%M') }}{% endif %}</p>
+    {% if post.state == 'changed' %}<p class="notice let-op">Dit bericht bestond al op dag 1. Alleen de nieuwe tekst telt mee. Het hele bericht staat hieronder.</p><blockquote class="fresh">{{ post.score_text }}</blockquote>{% endif %}
+    <div class="body">{{ post.html|clean|safe }}</div>
+    {% if post.html|media %}<p class="meta">In dit bericht staat ook video of ander ingesloten materiaal. Dat zie je alleen op het blog zelf.</p>{% endif %}
+  </article>
+  {% endif %}
+  {% else %}<p class="empty">Het blog bestaat, maar er staan nog geen berichten op.</p>
+  {% endfor %}
+  {% else %}
+  <p class="empty">Er is nog geen momentopname.{% if p.message %} {{ p.message }}{% endif %}</p>
+  {% endif %}
+  {% if not p.confirmed_at %}
+  <div class="source">
+    {% if p.url and p.status != 'bezig' %}<form method="post" action="/momentopname/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ 'Lees het blog opnieuw' if snapshot else 'Lees het blog' }}</button></form>{% endif %}
+    <form method="post" action="/pdf/{{ p.number }}/{{ day }}" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}"><label>Lukt lezen niet? Voeg een PDF van het blog toe <input type="file" name="file" accept="application/pdf" required></label><button>PDF toevoegen</button></form>
+  </div>
+  {% endif %}
+</section>
+
+<section class="score" aria-label="Beoordeling">
+<form id="score" data-url="/beoordelen/{{ p.number }}/{{ day }}" data-csrf="{{ csrf }}" data-version="{{ model.id }}" data-snapshot="{{ p.snapshot_id or '' }}" data-total="{{ p.max }}" autocomplete="off">
+  {% if not mine and not p.confirmed_at %}
+    {% if not p.claimed_by %}<p class="notice let-op">Claim dit koppel om te kunnen beoordelen.</p>{% endif %}
+  {% endif %}
+  {% if p.runs|length == 2 %}<p class="airead">Twee AI-beoordelingen: {{ p.runs[0].total|nl }} en {{ p.runs[1].total|nl }} punten. Ingevuld is wat beide zagen. Jij beslist.</p>
+  {% elif p.runs %}<p class="airead">Er is nog maar één AI-beoordeling ({{ p.runs[0].total|nl }} punten). Kijk extra goed.</p>
+  {% elif fields and fields[0].criterion %}<p class="airead">Geen AI-voorstel. Vink aan wat je in het blog ziet, de punten volgen vanzelf.</p>{% endif %}
+  {% for f in fields %}
+  {% if not f.criterion and (loop.first or fields[loop.index0 - 1].criterion) %}<h2 class="extra">Schetsen en opdrachten</h2><p class="meta">Deze punten tellen niet mee in de {{ p.max|nl }} blogpunten.</p>{% endif %}
+  <fieldset class="criterion" data-key="{{ f.id }}" data-kind="{{ f.soort }}" data-max="{{ f.max }}" {% if f.proposal %}data-low="{{ f.proposal.low }}" data-high="{{ f.proposal.high }}"{% endif %} {{ 'data-item' if not f.criterion }}>
+    <legend>{{ f.naam }}</legend>
+    <div class="points"><label><span class="sr">Punten voor {{ f.naam }}</span><input type="number" min="0" max="{{ f.max }}" step="0.5" inputmode="decimal" data-value value="{{ f.value|num if f.value is not none else '' }}" {{ 'disabled' if not mine }}></label> <span>van {{ f.max|nl }}</span></div>
+    {% if f.uitleg %}<p class="meta">{{ f.uitleg }}</p>{% endif %}
+    {% if f.soort == 'onderdelen' %}<div class="checks">{% for part in f.onderdelen %}<div data-points="{{ part.punten }}">{{ check(f, part.id, part.tekst ~ ' (' ~ part.punten|nl ~ ')', '') }}</div>{% endfor %}</div>
+    {% elif f.soort == 'per_post' %}
+    <ol class="strip">{% for name in posts %}{% set n = loop.index %}<li><b>{{ name }}</b><div>{% for part in f.onderdelen %}{{ check(f, 'post' ~ n ~ '_' ~ part.id, part.kort or part.id, part.tekst) }}{% endfor %}</div></li>{% endfor %}</ol>
+    {% elif f.soort == 'niveaus' %}
+    <div class="levels">{% for l in f.niveaus %}<label class="check"><input type="radio" name="l-{{ f.id }}" data-level="{{ l.punten }}" {{ 'checked' if f.checks.get('level') == l.punten }} {{ 'disabled' if not mine }}><span><b>{{ l.punten|nl }}</b> {{ l.tekst }}</span></label>{% endfor %}</div>
+    {% elif mine %}<div class="tiles" role="group" aria-label="Snelkeuze">{% for n in range(f.max|int + 1) %}<button type="button" data-tile="{{ n }}">{{ n }}</button>{% endfor %}</div>
+    {% endif %}
+    {% if f.ai_runs %}
+    <details class="evidence"><summary>Onderbouwing van de AI{% if f.ai_runs|map(attribute='doubt')|select|list %}, met twijfel{% endif %}</summary>
+      {% for run in f.ai_runs %}<div><p><b>Beoordeling {{ loop.index }}: {{ run.points|nl }}</b>. {{ run.reason }}{% if run.doubt %} <span class="flag twijfel">Twijfel</span>{% endif %}</p>
+      {% if f.soort == 'onderdelen' %}{% for part in f.onderdelen %}{{ quote(run, part.id) }}{% endfor %}
+      {% elif f.soort == 'per_post' %}{% for name in posts %}{% set n = loop.index %}{% for part in f.onderdelen %}{{ quote(run, 'post' ~ n ~ '_' ~ part.id) }}{% endfor %}{% endfor %}
+      {% else %}{{ quote(run, 'level') }}{% endif %}</div>{% endfor %}
+    </details>{% endif %}
+    {% if mine %}<label class="reason" {{ 'hidden' if not f.reason }}><span>Waarom deze punten?</span> <input data-reason maxlength="500" value="{{ f.reason }}"></label>
+    {% elif f.reason %}<p class="meta">Reden: {{ f.reason }}</p>{% endif %}
+    <p class="error" data-error hidden role="alert"></p>
+  </fieldset>
+  {% endfor %}
+  <label class="remark">Opmerking <textarea data-remark rows="2" maxlength="1000" {{ 'disabled' if not mine }}>{{ p.remark }}</textarea></label><p class="error" data-remark-error hidden role="alert"></p>
+  <div class="bar">
+    <p class="total"><output id="total">{{ p.points|nl }}</output> van {{ p.max|nl }} punten</p>
+    {% if mine %}
+    <p class="error" id="formerror" hidden role="alert"></p>
+    <div class="buttons"><button class="primary" type="button" data-save="next" title="Ctrl + Enter">Bevestig en ga door</button><button type="button" data-save="confirm">Bevestig</button><button type="button" data-save="draft" title="Ctrl + S">Bewaar</button></div>
+    {% endif %}
+  </div>
+</form>
+{% if mine %}<form method="post" action="/vrijgeven/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Geef dit koppel vrij voor een ander</button></form>
+{% elif p.confirmed_at %}
+<p class="meta">Bevestigd door {{ p.confirmed_by }} op {{ p.confirmed_at|moment('%d-%m om %H:%M') }}.</p>
+{% if may_reopen %}<form method="post" action="/heropenen/{{ p.number }}/{{ day }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><label>Reden om te heropenen <input name="reason" required minlength="5" maxlength="300"></label><button>Heropen</button></form>{% endif %}
+{% elif p.claimed_by %}{% if user.role == 'admin' %}<form method="post" action="/vrijgeven/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Geef de claim van {{ p.claimer }} vrij</button></form>{% endif %}
+{% else %}<form method="post" action="/claim/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Claim koppel {{ p.number }}</button></form>{% endif %}
+{% if p.points is not none %}
+<div class="verdict"><h2>Oordeel volgens artikel 11</h2><p id="verdict">{{ verdict.text }}</p><button type="button" class="copy" data-copy="Koppel {{ p.number }}, dag {{ day }}: {{ verdict.text }}">Kopieer tekst</button></div>
+{% endif %}
+</section>
+</div>
+{% endblock %}

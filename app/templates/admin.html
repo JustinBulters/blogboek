@@ -1,0 +1,89 @@
+{% extends "basis.html" %}
+{% block title %}Beheer, Blogboek{% endblock %}
+{% macro token() %}<input type="hidden" name="csrf" value="{{ csrf }}">{% endmacro %}
+{% macro day_select() %}<label class="short">Dag <select name="dag">{% for d in (1, 2) %}<option {{ 'selected' if d == active_day }}>{{ d }}</option>{% endfor %}</select></label>{% endmacro %}
+{% block main %}
+<div class="pagehead"><h1>Beheer</h1></div>
+{% if new_login %}<div class="notice goed" role="status"><p>Geef dit door aan de gebruiker. Je ziet het wachtwoord maar één keer.</p><p>Gebruikersnaam <code>{{ new_login.username }}</code>, tijdelijk wachtwoord <code>{{ new_login.password }}</code></p></div>{% endif %}
+<div class="admin">
+<nav class="toc" aria-label="Onderdelen">
+  <a href="#koppels">Koppels</a><a href="#ai">Momentopnamen en AI</a><a href="#model">Scoringsmodel en prompt</a><a href="#instellingen">Dag en tijden</a><a href="#gebruikers">Gebruikers</a><a href="#backup">Back-up</a><a href="#logboek">Logboek</a><a href="#verwijderen">Alles verwijderen</a>
+</nav>
+<div>
+<section id="koppels"><h2>Koppels</h2>
+  <p>Er staan {{ pairs|length }} koppels in de lijst. Een CSV-bestand begint met de regel <code>koppelnummer,categorie,url</code>. Opnieuw importeren werkt de lijst bij en maakt geen dubbele koppels.</p>
+  {% if import_message %}<div class="notice let-op"><p>{{ import_message }} Deze regels zijn overgeslagen:</p><ul>{% for m in import_problems %}<li>{{ m }}</li>{% endfor %}</ul></div>{% endif %}
+  <form method="post" action="/admin/import" enctype="multipart/form-data" class="inline">{{ token() }}<label>CSV-bestand <input type="file" name="file" accept=".csv,text/csv" required></label><button class="primary">Importeer koppels</button></form>
+  {% if pairs %}
+  <form method="post" action="/admin/controleren" class="inline">{{ token() }}<button>Controleer alle adressen</button></form>
+  <details><summary>Lijst met adressen</summary><div class="scroll"><table class="list"><thead><tr><th>Koppel</th><th>Adres</th><th>Controle</th><th></th></tr></thead><tbody>
+  {% for p in pairs %}<tr><th scope="row">{{ p.number }} <small>{{ p.category }}</small></th><td class="break">{% if p.url %}<a href="{{ p.url }}" target="_blank" rel="noopener noreferrer">{{ p.url }}</a>{% else %}geen adres{% endif %}</td><td>{% if p.check_status == 'fout' %}<span class="warn">{{ p.check_message }}</span>{% else %}{{ p.check_message }}{% endif %}</td>
+  <td class="actions"><form method="post" action="/admin/koppel/{{ p.number }}/verwijderen" data-confirm="Koppel {{ p.number }} en alle momentopnamen verwijderen?">{{ token() }}<button class="plain">Verwijder</button></form></td></tr>{% endfor %}
+  </tbody></table></div></details>{% endif %}
+</section>
+
+<section id="ai"><h2>Momentopnamen en AI</h2>
+  {% if waiting %}<p>Er {{ 'wacht nog 1 taak' if waiting == 1 else 'wachten nog ' ~ waiting ~ ' taken' }}.</p>{% endif %}
+  <form method="post" action="/admin/momentopnamen" class="inline">{{ token() }}{{ day_select() }}<label>Welke blogs <select name="welke"><option value="nieuw">Alleen zonder momentopname</option><option value="alle">Alle die nog niet bevestigd zijn</option></select></label><button>Lees blogs</button></form>
+  <h3>AI-beoordeling staat {{ 'aan' if ai_on else 'uit' }}</h3>
+  {% if ai_message %}<p class="notice fout">{{ ai_message }}</p>{% endif %}
+  <p>Met de AI aan gaat de tekst van elk blog naar Anthropic, zonder foto's en met e-mailadressen en telefoonnummers verborgen. Zet dit alleen aan als deelnemers dat weten. Uit betekent: mensen beoordelen alles met dezelfde vinklijsten.</p>
+  {% if not has_key and not practice %}<p class="notice let-op">Er is geen API-sleutel ingesteld. Vul ANTHROPIC_API_KEY_SONNET in het bestand .env in en herstart de container.</p>{% endif %}
+  <form method="post" action="/admin/ai" class="inline">{{ token() }}<input type="hidden" name="aan" value="{{ '0' if ai_on else '1' }}"><button {% if not ai_on %}data-confirm-button="Blogteksten gaan dan naar Anthropic. Weten de deelnemers dit?"{% endif %}>Zet de AI-beoordeling {{ 'uit' if ai_on else 'aan' }}</button></form>
+  {% if ai_on %}<form method="post" action="/admin/ai/starten" class="inline">{{ token() }}{{ day_select() }}<label class="short">Koppel <input name="number" inputmode="numeric" placeholder="alle"></label><label class="tick"><input type="checkbox" name="opnieuw" value="1"> Betaal voor een nieuwe beoordeling</label><button>Start AI-beoordeling</button></form>{% endif %}
+  <p class="meta">Model {{ ai_model }}. {{ usage.runs }} beoordelingen klaar, {{ '{:,}'.format(usage.tin).replace(',', '.') }} tokens in en {{ '{:,}'.format(usage.tout).replace(',', '.') }} uit, geschat ${{ '%.2f'|format(cost)|replace('.', ',') }}{% if budget %} van ${{ '%.2f'|format(budget)|replace('.', ',') }}{% endif %}. De echte kosten staan in de Claude Console.</p>
+</section>
+
+<section id="model"><h2>Scoringsmodel en prompt</h2>
+  <p>Actief is versie {{ current.id }}, bewaard door {{ current.created_by }} op {{ current.created_at|moment('%d-%m om %H:%M') }}. Bewaren maakt een nieuwe versie. Bestaande scores blijven staan en worden gemarkeerd als hun criterium is veranderd. De AI beoordeelt daarna opnieuw als je dat hierboven start.</p>
+  {% if model_error %}<p class="notice fout" role="alert">Niet bewaard. {{ model_error }}</p>{% endif %}
+  <form method="post" action="/admin/model" class="stack wide">{{ token() }}
+    <label>Prompt voor de AI <textarea name="prompt" rows="14" spellcheck="false">{{ prompt }}</textarea></label>
+    <label>Scoringsmodel (YAML): criteria, posten, aantal schetsen en opdrachten <textarea name="model_yaml" rows="26" spellcheck="false" class="code">{{ model_yaml }}</textarea></label>
+    <label>Wat heb je gewijzigd? <input name="note" maxlength="200"></label>
+    <button class="primary">Bewaar als nieuwe versie</button>
+  </form>
+  <details><summary>Eerdere versies</summary><ul>{% for v in versions %}<li>Versie {{ v.id }}, {{ v.created_at|moment }}, {{ v.created_by }}{% if v.note %}: {{ v.note }}{% endif %}</li>{% endfor %}</ul></details>
+</section>
+
+<section id="instellingen"><h2>Dag en tijden</h2>
+  <form method="post" action="/admin/instellingen" class="inline">{{ token() }}
+    <label>Overzicht opent met <select name="actieve_dag">{% for d in (1, 2) %}<option value="{{ d }}" {{ 'selected' if d == active_day }}>dag {{ d }}</option>{% endfor %}</select></label>
+    {% for d in (1, 2) %}<label>Beoordelen klaar op dag {{ d }} <input type="datetime-local" name="klok_{{ d }}" value="{{ clocks[d] }}"></label>{% endfor %}
+    <button>Bewaar instellingen</button>
+  </form>
+  <p class="meta">De app ziet jou op adres {{ seen_as }}{% if seen_as != peer %}, via de proxy {{ peer }}{% endif %}. Zie je hier niet je eigen adres, controleer dan TRUSTED_PROXIES in .env.</p>
+</section>
+
+<section id="gebruikers"><h2>Gebruikers</h2>
+  <p>Zorg voor minstens twee beheerders. Een nieuwe gebruiker krijgt een tijdelijk wachtwoord.</p>
+  <div class="scroll"><table class="list"><thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>Rol</th><th></th></tr></thead><tbody>
+  {% for u in users %}<tr><th scope="row">{{ u.name }}{% if not u.active %} <small>geblokkeerd</small>{% endif %}</th><td>{{ u.username }}</td><td>{{ 'Beheerder' if u.role == 'admin' else 'Jurylid' }}</td>
+  <td class="actions">{% if u.id != user.id %}
+    <form method="post" action="/admin/gebruikers/{{ u.id }}">{{ token() }}<input type="hidden" name="role" value="{{ 'judge' if u.role == 'admin' else 'admin' }}"><input type="hidden" name="active" value="{{ u.active }}"><button class="plain">Maak {{ 'jurylid' if u.role == 'admin' else 'beheerder' }}</button></form>
+    <form method="post" action="/admin/gebruikers/{{ u.id }}">{{ token() }}<input type="hidden" name="role" value="{{ u.role }}"><input type="hidden" name="active" value="{{ 0 if u.active else 1 }}"><button class="plain">{{ 'Blokkeer' if u.active else 'Deblokkeer' }}</button></form>
+    <form method="post" action="/admin/gebruikers/{{ u.id }}" data-confirm="Nieuw tijdelijk wachtwoord voor {{ u.name }} maken?">{{ token() }}<input type="hidden" name="actie" value="wachtwoord"><button class="plain">Nieuw wachtwoord</button></form>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <form method="post" action="/admin/gebruikers" class="inline">{{ token() }}<label>Naam <input name="name" required maxlength="60" autocomplete="off"></label><label>Gebruikersnaam <input name="username" required maxlength="40" autocomplete="off" autocapitalize="none"></label><label>Rol <select name="role"><option value="judge">Jurylid</option><option value="admin">Beheerder</option></select></label><button>Voeg gebruiker toe</button></form>
+</section>
+
+<section id="backup"><h2>Back-up</h2>
+  <p>Een back-up bevat alle scores, momentopnamen, PDF's en accounts. Download hem ook naar een ander apparaat.</p>
+  <form method="post" action="/admin/backup" class="inline">{{ token() }}<button class="primary">Maak back-up</button></form>
+  {% if backups %}<ul>{% for b in backups %}<li><a href="/admin/backup/{{ b.name }}">{{ b.name }}</a> <small>{{ (b.size / 1024)|round|int }} kB</small></li>{% endfor %}</ul>{% endif %}
+  {% if restore_ready %}<p class="notice let-op">Er staat een back-up klaar. Herstart de container om hem terug te zetten. De huidige gegevens worden dan eerst zelf opgeslagen als back-up.</p>{% endif %}
+  <form method="post" action="/admin/terugzetten" enctype="multipart/form-data" class="inline" data-confirm="Deze back-up klaarzetten? Na een herstart vervangt hij de huidige gegevens.">{{ token() }}<label>Back-up terugzetten <input type="file" name="file" accept=".zip" required></label><button>Zet klaar</button></form>
+</section>
+
+<section id="logboek"><h2>Logboek</h2><p>De laatste 25 wijzigingen.</p>
+  <div class="scroll"><table class="list small"><thead><tr><th>Tijd</th><th>Wie</th><th>Wat</th><th>Koppel</th><th>Van</th><th>Naar</th><th>Reden</th></tr></thead><tbody>
+  {% for a in log %}<tr><td>{{ a.ts|moment('%d-%m %H:%M:%S') }}</td><td>{{ a.username }}</td><td>{{ a.action }}{% if a.field %} {{ a.field }}{% endif %}</td><td>{% if a.pair %}{{ a.pair }}{% if a.day %}, dag {{ a.day }}{% endif %}{% endif %}</td><td class="cut">{{ a.old or '' }}</td><td class="cut">{{ a.new or '' }}</td><td>{{ a.reason or '' }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+
+<section id="verwijderen" class="danger"><h2>Alles verwijderen</h2>
+  <p>Dit verwijdert alle deelnemersgegevens: koppels, adressen, momentopnamen, PDF's, AI-resultaten, scores, het logboek en alle back-ups in deze app. Accounts en het scoringsmodel blijven staan. Dit kan niet ongedaan worden gemaakt. Gedownloade back-ups en CSV-bestanden, en de kopieën van je NAS, moet je zelf wissen.</p>
+  <form method="post" action="/admin/verwijderen" class="stack">{{ token() }}<label>Typ VERWIJDER ALLES <input name="bevestiging" required autocomplete="off"></label><label>Je wachtwoord <input type="password" name="password" required autocomplete="current-password"></label><button class="destroy">Verwijder alle deelnemersgegevens</button></form>
+</section>
+</div></div>
+{% endblock %}

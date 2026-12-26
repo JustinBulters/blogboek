@@ -1,0 +1,29 @@
+# Synology: Container Manager > Project, with this folder as the project path.
+name: blogboek
+
+services:
+  blogboek:
+    build: .
+    image: blogboek:local
+    container_name: blogboek
+    env_file: .env
+    ports:
+      - "56003:8000"          # plain HTTP, only for the reverse proxy
+    volumes:
+      - ./data:/data          # must be a local volume of the NAS, not a network share
+    restart: unless-stopped
+    stop_grace_period: 90s    # lets a running AI request finish, so it is not paid twice
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    mem_limit: 1536m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    # Only for the entrypoint, which makes ./data writable and then drops root.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

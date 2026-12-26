@@ -1,0 +1,26 @@
+{% extends "basis.html" %}
+{% block title %}Uitslag, Blogboek{% endblock %}
+{% block main %}
+<div class="pagehead"><h1>Uitslag</h1><a class="button" href="/uitslag.csv">Download als CSV</a></div>
+<p class="lead">Blogpunten per koppel, het hoogste totaal bovenaan. <span class="proposal">Paarse cijfers</span> zijn voorlopig: nog niet door een mens bevestigd of niet meer actueel.</p>
+{% for category, rows in groups.items() %}
+<h2>{{ category|capitalize }}</h2>
+{% if rows %}
+<div class="scroll"><table class="list">
+  <thead><tr><th>Koppel</th><th class="num">Dag 1</th><th class="num">Dag 2</th><th class="num">Totaal</th><th class="num">Percentage</th><th>Oordeel dag 1</th><th>Oordeel dag 2</th></tr></thead>
+  <tbody>
+  {% for g in rows %}
+  <tr>
+    <th scope="row">{{ g.number }}{% if not g.final %} <small>voorlopig</small>{% endif %}</th>
+    {% for d in (1, 2) %}{% set p = g.days[d] %}<td class="num"><a href="/beoordelen/{{ g.number }}/{{ d }}" class="{{ '' if p.confirmed_at and 'verouderd' not in p.flags else 'proposal' }}">{{ p.points|nl if p.points is not none else 'nog geen' }}</a>{% if p.item_points.schetsen or p.item_points.opdrachten %}<small class="block">plus {{ (p.item_points.schetsen + p.item_points.opdrachten)|nl }} voor schetsen en opdrachten</small>{% endif %}</td>{% endfor %}
+    <td class="num"><strong class="{{ '' if g.final else 'proposal' }}">{{ g.total|nl }}</strong>{% if g.total is not none %} <small>van {{ g.max|nl }}</small>{% endif %}</td>
+    <td class="num">{% if g.percent is not none %}<span class="{{ '' if g.final else 'proposal' }}">{{ g.percent|nl }}%</span>{% endif %}</td>
+    {% for d in (1, 2) %}{% set v = g.days[d].verdict %}<td><span class="{{ '' if v.definitief or not v.oordeel.startswith('Voldoet') else 'proposal' }}">{{ v.oordeel }}</span>{% if v.oordeel != 'Nog niet beoordeeld' %} <button class="plain copy" type="button" data-copy="Koppel {{ g.number }}, dag {{ d }}: {{ v.text }}">Kopieer tekst</button>{% endif %}</td>{% endfor %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="empty">Geen koppels in deze categorie.</p>{% endif %}
+{% endfor %}
+<p class="lead">Dit zijn alleen de punten voor het blog. Het percentage voor het certificaat hangt ook af van de punten op de posten en die staan niet in deze app.</p>
+{% endblock %}

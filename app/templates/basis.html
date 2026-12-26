@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Blogboek{% endblock %}</title>
+<link rel="stylesheet" href="/static/app.css">
+<link rel="icon" href="/static/icoon.svg" type="image/svg+xml">
+<script src="/static/app.js" defer></script>
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip" href="#inhoud">Naar de inhoud</a>
+{% if practice %}<p class="practice">Oefenmodus: verzonnen blogs en een nagebootste AI. Niets hiervan telt mee.</p>{% endif %}
+{% if user and not user.must_change %}
+<header class="top">
+  <a class="brand" href="/">Blogboek</a>
+  <nav aria-label="Hoofdmenu">
+    <a href="/" {% if path == '/' or path.startswith('/beoordelen') %}aria-current="page"{% endif %}>Overzicht</a>
+    <a href="/uitslag" {% if path == '/uitslag' %}aria-current="page"{% endif %}>Uitslag</a>
+    {% if user.role == 'admin' %}<a href="/admin" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Beheer</a>{% endif %}
+  </nav>
+  <div class="who">
+    <span>{{ user.name }}</span>
+    <a href="/wachtwoord">Wachtwoord</a>
+    <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Uitloggen</button></form>
+  </div>
+</header>
+{% endif %}
+<main id="inhoud">
+{% if flash %}<p class="notice {{ flash.kind }}" role="status">{{ flash.message }}</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

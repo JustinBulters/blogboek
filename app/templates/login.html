@@ -1,0 +1,14 @@
+{% extends "basis.html" %}
+{% block title %}Inloggen bij Blogboek{% endblock %}
+{% block main %}
+<section class="narrow">
+  <h1>Blogboek</h1>
+  <p>Log in om blogs te beoordelen.</p>
+  {% if error %}<p class="notice fout" role="alert">{{ error }}</p>{% endif %}
+  <form method="post" action="/login" class="stack">
+    <label>Gebruikersnaam <input name="username" autocomplete="username" autocapitalize="none" required value="{{ (given or {}).get('username', '') }}" autofocus></label>
+    <label>Wachtwoord <input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Inloggen</button>
+  </form>
+</section>
+{% endblock %}
