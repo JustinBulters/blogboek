@@ -40,6 +40,7 @@ De AI ziet geen foto's. Staat iets alleen op een foto, vink het dan zelf aan. Wi
 - **Adres wijkt af**: het adres hoort misschien bij een ander koppel. Controleer het.
 - **Verschil** of **Twijfel**: de AI was niet zeker. Lees extra goed.
 - **Verouderde score**: het blog of het scoringsmodel is veranderd na het beoordelen. Kijk er opnieuw naar.
+- **Tekst van dag 1 herhaald**: een groot deel van een bericht op dag 2 stond er op dag 1 ook al. Tel dat deel niet mee.
 - **Verdachte tekst**: in het blog staat tekst die de AI probeert te sturen. Meld het aan de beheerder.
 
 Fout gemaakt na het bevestigen? Open het koppel en klik op **Heropen**, met een korte reden. Jij kunt dat zelf, of een beheerder.

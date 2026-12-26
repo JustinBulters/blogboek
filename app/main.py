@@ -49,7 +49,7 @@ class Guard:
             if not self._same_origin(headers):
                 return await PlainTextResponse("Deze aanvraag komt niet van Blogboek zelf.", 403)(scope, receive, send_with_headers)
             length = headers.get("content-length", "")
-            if not length.isdigit():
+            if "transfer-encoding" in headers or not length.isdigit():
                 return await PlainTextResponse("De grootte van de aanvraag ontbreekt.", 411)(scope, receive, send_with_headers)
             if int(length) > limit:
                 return await PlainTextResponse("Het bestand is te groot.", 413)(scope, receive, send_with_headers)

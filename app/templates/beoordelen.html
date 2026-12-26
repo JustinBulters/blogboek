@@ -28,14 +28,14 @@
   Tekst en indeling zijn vastgelegd. Foto's komen live van het blog en kunnen later anders zijn.{% if p.message %} {{ p.message }}{% endif %}</p>
   {% if day == 2 %}<p class="meta">Berichten van dag 1 zijn ingeklapt en tellen niet mee.</p>{% endif %}
   {% for post in content %}
-  {% if post.state == 'same' %}<details class="post old"><summary>{{ post.title or 'Zonder titel' }} <small>{{ 'na de grens van dag 2' if day == 1 else 'dag 1' }}</small></summary>{{ post.html|clean|safe }}</details>
+  {% if post.state == 'same' %}<details class="post old"><summary>{{ post.title or 'Zonder titel' }} <small>{{ 'na de grens van dag 2' if day == 1 else 'dag 1' }}</small></summary>{{ post.shown|safe }}</details>
   {% else %}
   <article class="post">
     <h2>{{ post.title or 'Zonder titel' }}</h2>
     <p class="meta">{% if post.kind == 'page' %}Vaste pagina. {% endif %}{% if post.published %}Geplaatst {{ post.published|moment('%d-%m om %H:%M') }}{% endif %}{% if post.updated and post.updated|moment != post.published|moment %}, gewijzigd {{ post.updated|moment('%d-%m om %H:%M') }}{% endif %}</p>
     {% if post.state == 'changed' %}<p class="notice let-op">Dit bericht bestond al op dag 1. Alleen de nieuwe tekst telt mee. Het hele bericht staat hieronder.</p><blockquote class="fresh">{{ post.score_text }}</blockquote>{% endif %}
-    <div class="body">{{ post.html|clean|safe }}</div>
-    {% if post.html|media %}<p class="meta">In dit bericht staat ook video of ander ingesloten materiaal. Dat zie je alleen op het blog zelf.</p>{% endif %}
+    <div class="body">{{ post.shown|safe }}</div>
+    {% if post.media %}<p class="meta">In dit bericht staat ook video of ander ingesloten materiaal. Dat zie je alleen op het blog zelf.</p>{% endif %}
   </article>
   {% endif %}
   {% else %}<p class="empty">Het blog bestaat, maar er staan nog geen berichten op.</p>

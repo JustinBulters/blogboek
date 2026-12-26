@@ -1,5 +1,7 @@
 """Read all posts of a public blog through its feed or public API. No JavaScript needed."""
 import json
+import re
+import time
 from dataclasses import dataclass, field
 from urllib.parse import quote, urlsplit
 
@@ -9,6 +11,7 @@ from .settings import settings
 from .textutil import html_to_text
 
 MAX_POSTS = 300
+_DATA_IMAGE = re.compile(r"data:image/[^\"'\s>]*+", re.I)
 
 
 class Unreadable(Exception):
@@ -28,6 +31,11 @@ class Post:
     updated: str = ""
     link: str = ""
     kind: str = "bericht"
+
+
+    def __post_init__(self):
+        # Pasted images can be megabytes of base64 inside the HTML. They are never shown or judged.
+        self.html = _DATA_IMAGE.sub("", self.html)
 
 
 @dataclass
@@ -53,15 +61,31 @@ def _json(reply):
         return None
 
 
+def _limited(seconds=60, size=12_000_000):
+    """fetch() for one feed: all pages together stay within one time and size limit."""
+    until, left = time.monotonic() + seconds, size
+
+    def get(url):
+        nonlocal left
+        if time.monotonic() > until:
+            raise Incomplete("Het blog reageert te langzaam om helemaal te lezen. Upload een PDF.")
+        reply = fetch(url)
+        left -= len(reply.body)
+        if left < 0:
+            raise Incomplete("Het blog is te groot om te lezen. Upload een PDF.")
+        return reply
+    return get
+
+
 def _blogger_feed(base, name):
     """All entries of one Blogger feed.
 
     Blogger returns at most 150 entries whatever max-results says, and its own 'next' link then
     skips posts. So advance by the number of entries that really arrived.
     """
-    entries, start, total = [], 1, None
+    entries, start, total, get = [], 1, None, _limited()
     while total is None or len(entries) < total:
-        reply = fetch(f"{base}/feeds/{name}/default?alt=json&max-results=150&start-index={start}")
+        reply = get(f"{base}/feeds/{name}/default?alt=json&max-results=150&start-index={start}")
         if reply.status in (401, 403):
             raise Unreadable("Het blog is niet openbaar. Vraag het koppel om het blog voor iedereen zichtbaar te maken.")
         if reply.status in (404, 410):
@@ -101,9 +125,9 @@ def read_blogger(base) -> Blog:
 
 
 def _wordpress(api, name, kind):
-    posts, page, total = [], 1, None
+    posts, page, total, get = [], 1, None, _limited()
     while total is None or len(posts) < total:
-        reply = fetch(f"{api}/{name}?per_page=100&page={page}&orderby=date&order=asc")
+        reply = get(f"{api}/{name}?per_page=100&page={page}&orderby=date&order=asc")
         if reply.status in (401, 403):
             raise Unreadable("Het blog is niet openbaar. Vraag het koppel om de site te publiceren.")
         data = _json(reply)

@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from . import db, scoring
 from .readers import Blog, Post
 from .settings import settings
-from .textutil import IMAGE_MARK, added_lines, html_to_text, mask, text_length
+from .textutil import IMAGE_MARK, added_lines, html_to_text, is_repeat, line_set, mask, sentence_set, text_length
 
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 LITTLE_TEXT = 200
@@ -26,9 +26,9 @@ class SnapshotError(Exception):
 def _local(stamp: str) -> datetime | None:
     try:
         moment = datetime.fromisoformat(stamp)
-    except ValueError:
+        return moment.astimezone(AMSTERDAM) if moment.tzinfo else moment.replace(tzinfo=AMSTERDAM)
+    except (TypeError, ValueError, OverflowError):
         return None
-    return moment.astimezone(AMSTERDAM) if moment.tzinfo else moment.replace(tzinfo=AMSTERDAM)
 
 
 def _base(pair_id):
@@ -39,16 +39,17 @@ def _base(pair_id):
     return snapshot, db.rows("SELECT * FROM snapshot_posts WHERE snapshot_id=? AND state='new' ORDER BY ord", snapshot["id"])
 
 
-def classify(posts, day, source, base, base_posts, day2_from):
-    """Returns [(post, text, state, text that counts)], and a list of warnings."""
+def classify(posts, texts, day, source, base, base_posts, day2_from):
+    """`texts` is the plain text of each post. Returns [(post, text, state, text that counts)], and a list of warnings."""
     boundary = day2_from.replace(tzinfo=AMSTERDAM)
     known = {p["ext_id"]: p["text"] for p in base_posts}
     base_text = "\n".join(f"{p['title']}\n{p['text']}" for p in base_posts)
     result, warnings = [], []
     # A PDF has no post ids, so then the only comparison possible is line by line.
     by_line = base is not None and "pdf" in (source, base["source"])
-    for post in posts:
-        text, placed = html_to_text(post.html), _local(post.published)
+    base_lines, base_sentences = line_set(base_text) if by_line else set(), sentence_set(base_text)
+    for post, text in zip(posts, texts):
+        placed = _local(post.published)
         late = placed is not None and placed >= boundary
         state, counts = "new", text
         if day == 1 and late:
@@ -58,11 +59,13 @@ def classify(posts, day, source, base, base_posts, day2_from):
             if placed is not None and not late:
                 state, counts = "same", ""
         elif day == 2 and (post.ext_id in known or by_line):
-            fresh = added_lines(known.get(post.ext_id, base_text), text)
+            fresh = added_lines(line_set(known[post.ext_id]) if post.ext_id in known else base_lines, text)
             if not text_length(fresh) and IMAGE_MARK not in fresh:
                 state, counts = "same", ""
             elif fresh != text:
                 state, counts = "changed", fresh
+        if day == 2 and base is not None and is_repeat(base_sentences, counts):
+            warnings.append("kopie_dag1")
         result.append((post, text, state, mask(counts)))
     if day == 2 and base is None:
         warnings.append("geen_dag1")
@@ -76,6 +79,7 @@ def store(pair_id, day, blog: Blog, url, username, source="web", file=None) -> i
     model = scoring.active()
     posts = sorted(blog.posts, key=lambda p: (p.published or "", p.ext_id))
     digest = hashlib.sha256(db.dumps([[p.ext_id, p.kind, p.title, p.html, p.published] for p in posts]).encode()).hexdigest()
+    texts = [html_to_text(p.html) for p in posts]  # can take seconds for a huge blog, so not while the database is locked
     with db.tx() as c:
         c.execute("INSERT OR IGNORE INTO pair_days(pair_id,day) VALUES(?,?)", (pair_id, day))
         current = c.execute("SELECT d.confirmed_at, s.sha256, s.source, s.base_snapshot_id FROM pair_days d LEFT JOIN snapshots s "
@@ -88,7 +92,7 @@ def store(pair_id, day, blog: Blog, url, username, source="web", file=None) -> i
             c.execute("UPDATE pair_days SET read_status='ok', read_message=? WHERE pair_id=? AND day=?",
                       ("Het blog is niet veranderd sinds de vorige momentopname.", pair_id, day))
             return None
-        classified, warnings = classify(posts, day, source, base, base_posts, model.day2_from)
+        classified, warnings = classify(posts, texts, day, source, base, base_posts, model.day2_from)
         snapshot_id = c.execute(
             "INSERT INTO snapshots(pair_id,day,source,taken_at,taken_by,url,platform,file,sha256,base_snapshot_id,warnings) "
             "VALUES(?,?,?,?,?,?,?,?,?,?,?)",

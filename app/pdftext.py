@@ -11,7 +11,12 @@ def main(path):
         pass
     from pypdf import PdfReader
     reader = PdfReader(path)
-    pages = [page.extract_text() or "" for page in reader.pages[:200]]
+    pages, left = [], 1_000_000
+    for page in reader.pages[:200]:
+        pages.append((page.extract_text() or "")[:left])
+        left -= len(pages[-1])
+        if left <= 0:
+            break
     sys.stdout.buffer.write("\n".join(pages).encode("utf-8", "replace"))
 
 

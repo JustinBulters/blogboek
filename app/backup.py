@@ -99,8 +99,11 @@ def apply_pending() -> bool:
             unpack(archive, folder)
             if settings.db_path.exists():
                 db.reset_connections()
-                create()
-                db.con().close()
+                try:
+                    create()
+                    db.con().close()
+                except sqlite3.DatabaseError:  # a broken database is often the reason for the restore
+                    shutil.copy2(settings.db_path, settings.backups_dir / "blogboek-kapot.sqlite")
                 db.reset_connections()
             for suffix in ("", "-journal", "-wal", "-shm"):
                 Path(f"{settings.db_path}{suffix}").unlink(missing_ok=True)

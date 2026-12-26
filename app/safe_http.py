@@ -59,7 +59,8 @@ def address_allowed(text: str) -> bool:
 
 def resolve(host: str, port: int) -> list[str]:
     try:
-        found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        # IPv4 only: with IPv6, devices in the home network can have public addresses that no check can recognise.
+        found = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
     except (socket.gaierror, UnicodeError):
         raise FetchError("Dit webadres bestaat niet. Controleer de spelling.") from None
     return list(dict.fromkeys(item[4][0] for item in found))
@@ -133,7 +134,10 @@ def _get_once(url, max_bytes, stop_at):
     timer.start()
     try:
         if scheme == "https":
-            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host)
+            sock = ssl.create_default_context().wrap_socket(sock, server_hostname=host, do_handshake_on_connect=False)
+            sock.do_handshake()
+            if timed_out.is_set():
+                raise OSError("deadline")
         conn = http.client.HTTPConnection(host, port)
         conn.sock = sock
         conn.request("GET", path, headers={"Host": f"[{host}]" if ":" in host else host, "User-Agent": USER_AGENT,
@@ -147,6 +151,8 @@ def _get_once(url, max_bytes, stop_at):
             chunks.append(chunk)
         if timed_out.is_set():
             raise FetchError("De website reageert te langzaam.", retry=True)
+        if reply.length:
+            raise FetchError("De verbinding met de website is mislukt.", retry=True)
         headers = {k.lower(): v for k, v in reply.getheaders()}
         return Response(reply.status, url, headers, b"".join(chunks))
     except ssl.SSLCertVerificationError as exc:

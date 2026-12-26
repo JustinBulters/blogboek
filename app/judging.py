@@ -9,7 +9,8 @@ from .settings import settings
 FLAGS = {
     "onleesbaar": "Niet leesbaar", "twijfel": "Twijfel", "verschil": "Verschil", "citaat": "Citaat niet gevonden",
     "instructie": "Verdachte tekst", "verouderd": "Verouderde score", "adres": "Adres wijkt af", "ai_mislukt": "AI mislukt",
-    "geen_dag1": "Geen dag 1 om mee te vergelijken", "dag1_laat": "Dag 1 te laat opgenomen", "weinig_tekst": "Weinig tekst",
+    "geen_dag1": "Geen dag 1 om mee te vergelijken", "dag1_laat": "Dag 1 te laat opgenomen",
+    "weinig_tekst": "Weinig tekst", "kopie_dag1": "Tekst van dag 1 herhaald",
 }
 STATUS = {
     "bevestigd": "Bevestigd", "geclaimd": "Wordt beoordeeld", "bezig": "Blog wordt gelezen", "ai": "AI is bezig",

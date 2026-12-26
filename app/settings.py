@@ -33,7 +33,7 @@ class Settings:
     ai_model: str = field(default_factory=lambda: os.environ.get("AI_MODEL", "").strip() or "claude-sonnet-5-6")
     ai_effort: str = field(default_factory=lambda: os.environ.get("AI_EFFORT", "").strip() or "medium")
     ai_workers: int = field(default_factory=lambda: _num("AI_CONCURRENCY", 8))
-    fetch_workers: int = field(default_factory=lambda: _num("FETCH_CONCURRENCY", 6))
+    fetch_workers: int = field(default_factory=lambda: _num("FETCH_CONCURRENCY", 4))
     price_input: float = field(default_factory=lambda: _num("AI_PRICE_INPUT", 2.0, float))
     price_output: float = field(default_factory=lambda: _num("AI_PRICE_OUTPUT", 10.0, float))
     budget_usd: float = field(default_factory=lambda: _num("AI_BUDGET_USD", 0.0, float))

@@ -60,8 +60,8 @@ def add_ai(pair_id, day, force=False) -> int:
                    "WHERE d.pair_id=? AND d.day=?", pair_id, day)
     if not found or not found["snapshot_id"] or found["confirmed_at"]:
         return 0
-    length = sum(text_length(r["score_text"]) for r in db.rows(
-        "SELECT score_text FROM snapshot_posts WHERE snapshot_id=? AND state!='same'", found["snapshot_id"]))
+    length = sum(len(r["title"]) + len(r["score_text"]) if text_length(r["score_text"]) else 0 for r in db.rows(
+        "SELECT title, score_text FROM snapshot_posts WHERE snapshot_id=? AND state!='same'", found["snapshot_id"]))
     if not 0 < length <= ai.MAX_CHARS:
         return 0
     model, queued = scoring.active(), 0
@@ -88,6 +88,8 @@ def add_ai(pair_id, day, force=False) -> int:
 def recover():
     """After a restart: put interrupted work back in the queue."""
     with db.tx() as c:
+        for job in c.execute("SELECT * FROM jobs WHERE status='running' AND kind!='ai'").fetchall():
+            _crashed(job)  # keeps the attempt count, so a blog that kills the app is given up after 3 tries
         c.execute("UPDATE jobs SET status='queued', run_after=0, attempts=MAX(0,attempts-1) WHERE status='running'")
         c.execute("UPDATE ai_runs SET status='queued' WHERE status='running'")
         c.execute("DELETE FROM jobs WHERE status='done'")
@@ -148,7 +150,7 @@ def _run_snapshot(job, data):
         if getattr(exc, "retry", False) and _again(job, str(exc)):
             return
         with db.tx() as c:
-            c.execute("UPDATE pair_days SET read_status='onleesbaar', read_message=? WHERE pair_id=? AND day=?", (str(exc), pair_id, day))
+            c.execute("UPDATE pair_days SET read_status='onleesbaar', read_message=? WHERE pair_id=? AND day=? AND confirmed_at IS NULL", (str(exc), pair_id, day))
             _finish(job, "failed", str(exc))
         return
     _finish(job, "done")

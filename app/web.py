@@ -27,7 +27,7 @@ def _moment(stamp, form="%d-%m %H:%M"):
     return moment.strftime(form) if moment else ""
 
 
-_env.filters |= {"nl": verdict.nl, "num": lambda n: f"{n:g}", "moment": _moment, "clean": textutil.sanitize, "media": textutil.count_media}
+_env.filters |= {"nl": verdict.nl, "num": lambda n: f"{n:g}", "moment": _moment}
 _env.globals |= {"FLAGS": judging.FLAGS, "practice": settings.practice}
 
 
@@ -122,6 +122,11 @@ def _address(request):
 
 def _day(value=None) -> int:
     return int(value) if str(value) in ("1", "2") else int(db.get_setting("actieve_dag", "1"))
+
+
+def _number(text) -> int | None:
+    text = str(text).strip()
+    return int(text) if text.isdecimal() and len(text) <= 5 else None
 
 
 def deadline(day):
@@ -229,9 +234,10 @@ def enter_pair(request: Request, found=Depends(user), data=Depends(form)):
     """A pair has checked out: store its address if given and take a snapshot."""
     day, raw = _day(data.get("dag")), str(data.get("number", "")).strip()
     target = f"/?dag={day}"
-    if not raw.isdigit():
+    number = _number(raw)
+    if number is None:
         return back(found, target, "Vul een koppelnummer in.", "fout")
-    number, url, model = int(raw), str(data.get("url", "")).strip(), scoring.active()
+    url, model = str(data.get("url", "")).strip(), scoring.active()
     try:
         known = db.row("SELECT * FROM pairs WHERE number=?", number)
         if not url and not (known and known["url"]):
@@ -311,6 +317,7 @@ def judge_page(request: Request, number: int, day: int = Depends(day_number), fo
     posts = model.posts(day, p["category"])
     snapshot = db.row("SELECT * FROM snapshots WHERE id=?", p["snapshot_id"]) if p["snapshot_id"] else None
     content = db.rows("SELECT * FROM snapshot_posts WHERE snapshot_id=? ORDER BY ord", p["snapshot_id"]) if snapshot else []
+    content = [{**post, "shown": shown, "media": media} for post, (shown, media) in zip(content, textutil.for_display([c["html"] for c in content]))]
     fields = []
     for c in model.criteria(day):
         saved, proposal = p["saved"].get(c["id"]), p["proposal"].get(c["id"])
@@ -429,14 +436,14 @@ def import_csv(request: Request, found=Depends(admin), data=Depends(admin_form))
     reader.fieldnames = [(n or "").strip().lower() for n in reader.fieldnames]
     counts, problems = {"nieuw": 0, "gewijzigd": 0, "gelijk": 0}, []
     for n, line in enumerate(reader, 2):
-        number = (line.get("koppelnummer") or "").strip()
+        number = _number(line.get("koppelnummer") or "")
         if not any((v or "").strip() for v in line.values() if isinstance(v, str)):
             continue
-        if not number.isdigit():
+        if number is None:
             problems.append(f"Regel {n}: het koppelnummer ontbreekt of klopt niet.")
             continue
         try:
-            pair_id, result = judging.add_pair(int(number), line.get("categorie"), (line.get("url") or ""), found["username"])
+            pair_id, result = judging.add_pair(number, line.get("categorie"), (line.get("url") or ""), found["username"])
             counts[result] += 1
             if db.value("SELECT url FROM pairs WHERE id=?", pair_id):
                 jobs.add_check(pair_id)
@@ -496,13 +503,14 @@ def start_ai(found=Depends(admin), data=Depends(admin_form)):
     if not ai.is_on():
         return back(found, "/admin#ai", "Zet de AI-beoordeling eerst aan.", "fout")
     day, force = _day(data.get("dag")), data.get("opnieuw") == "1"
-    number = str(data.get("number", "")).strip()
-    if force and not number.isdigit():
-        return back(found, "/admin#ai", "Vul bij opnieuw beoordelen een koppelnummer in. Dit kost opnieuw geld.", "fout")
-    pairs = [judging.pair_by_number(int(number))] if number.isdigit() else db.rows("SELECT id FROM pairs")
+    given = str(data.get("number", "")).strip()
+    number = _number(given)
+    if number is None and (force or given):
+        return back(found, "/admin#ai", "Vul een geldig koppelnummer in. Alleen zonder nieuwe beoordeling mag het leeg blijven.", "fout")
+    pairs = [judging.pair_by_number(number)] if number is not None else db.rows("SELECT id FROM pairs")
     count = sum(jobs.add_ai(p["id"], day, force) for p in pairs)
     if force and count:
-        db.audit(found["username"], "AI opnieuw gestart", int(number), day)
+        db.audit(found["username"], "AI opnieuw gestart", number, day)
     return back(found, f"/?dag={day}", f"{count} AI-beoordelingen gestart. Bestaande resultaten zijn hergebruikt." if not force else f"{count} nieuwe AI-beoordelingen gestart.")
 
 

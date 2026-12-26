@@ -1,6 +1,7 @@
 """Text handling: HTML to text, sanitising for display, masking and quote checks."""
 import re
 import unicodedata
+from html import escape
 from html.parser import HTMLParser
 
 import nh3
@@ -59,6 +60,15 @@ def count_media(html: str) -> int:
     return parser.media
 
 
+def for_display(pages: list[str], budget=1_500_000) -> list[tuple[str, int]]:
+    """Safe HTML and number of videos per post. One budget for all posts, so no blog can block the judging page."""
+    result = []
+    for html in pages:
+        budget -= len(html)
+        result.append((sanitize(html), count_media(html)) if budget >= 0 else (TOO_LONG, 0))
+    return result
+
+
 def text_length(text: str) -> int:
     return len(text.replace(IMAGE_MARK, "").strip())
 
@@ -69,16 +79,72 @@ def _attribute(tag, name, val):
     return val
 
 
+MAX_SHOWN = 200_000
+TOO_LONG = "<p><b>Dit bericht is te lang om helemaal te tonen. Open het blog zelf voor de rest.</b></p>"
+
+
+class _Tidy(HTMLParser):
+    """Linear pass before nh3: only allowed tags, always closed, at most 50 deep, almost no attributes, limited length.
+
+    Without it, 29 kB of unclosed <b> and <p> tags grows to 28 MB in nh3, and deep nesting takes minutes.
+    nh3 also needs quadratic time for a long run of & signs.
+    """
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.open, self.skip, self.room = [], [], "", MAX_SHOWN
+
+    def _add(self, text):
+        fits = self.room >= 0
+        if fits:
+            self.out.append(text)
+            self.room -= len(text)
+        return fits
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self.skip = tag
+        if self.skip or tag not in _TAGS:
+            return
+        if tag in ("p", "li") and self.open[-1:] == [tag]:
+            self.handle_endtag(tag)
+        single = tag in ("br", "hr", "img")
+        if not single and len(self.open) >= 50:
+            return
+        added = self._add(f"<{tag}" + "".join(f' {k}="{escape(v or "")}"' for k, v in attrs if k in ("href", "src", "alt") and len(v or "") <= 4000) + ">")
+        if added and not single:
+            self.open.append(tag)
+
+    def handle_endtag(self, tag):
+        if tag == self.skip:
+            self.skip = ""
+        elif tag in self.open:
+            while (last := self.open.pop()) != tag:
+                self.out.append(f"</{last}>")
+            self.out.append(f"</{tag}>")
+
+    def handle_data(self, data):
+        if not self.skip:
+            fits = data[:max(0, self.room)]
+            self._add(escape(fits, quote=False))
+            if len(fits) < len(data):
+                self.room = -1
+
+
 def sanitize(html: str) -> str:
     """Safe HTML for judges: no scripts, styles, frames, forms or event handlers."""
+    tidy = _Tidy()
+    tidy.feed(html)
+    tidy.close()
+    html = "".join(tidy.out) + "".join(f"</{tag}>" for tag in reversed(tidy.open))
+    html += TOO_LONG if tidy.room < 0 else ""
     return nh3.clean(html, tags=_TAGS, attributes={"a": {"href"}, "img": {"src", "alt"}}, url_schemes={"http", "https"},
                      attribute_filter=_attribute, link_rel="noopener noreferrer nofollow",
                      set_tag_attribute_values={"a": {"target": "_blank"},
                                                "img": {"loading": "lazy", "referrerpolicy": "no-referrer"}})
 
 
-_EMAIL = re.compile(r"[\w.+-]+\s?(?:@|\(at\)|\[at\])\s?[\w-]+(?:\.[\w-]+)+", re.I)
-_PHONE = re.compile(r"(?<![\d.,])(?:(?:\+|00)[1-9]\d(?:[\s.\-/]?\(0\))?|0)(?:[\s.\-/]?\d){8,9}(?!\d)")
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]++\s?(?:@|\(at\)|\[at\])\s?[\w-]++(?:\.[\w-]++)++", re.I)
+_PHONE = re.compile(r"(?<![\d.,])\(?(?:(?:\+|00)[1-9]\d(?:[\s.\-/]?\(0\))?|0)(?:[\s.\-/()\u2010-\u2015]{0,3}\d){8,9}(?!\d)")
 
 
 def mask(text: str) -> str:
@@ -113,7 +179,21 @@ def quote_found(quote: str, text: str) -> bool:
     return True
 
 
-def added_lines(old: str, new: str) -> str:
-    """Lines that are in the new text but were not in the old text."""
-    seen = {normalise(line) for line in old.split("\n")}
+def line_set(text: str) -> set[str]:
+    return {normalise(line) for line in text.split("\n")}
+
+
+def added_lines(seen: set[str], new: str) -> str:
+    """Lines that are in the new text but not in `seen` (from line_set)."""
     return "\n".join(line for line in new.split("\n") if normalise(line) not in seen)
+
+
+def sentence_set(text: str) -> set[str]:
+    return {normalise(part) for part in re.split(r"[\n.!?]+", text.replace(IMAGE_MARK, "\n"))} - {""}
+
+
+def is_repeat(seen: set[str], new: str) -> bool:
+    """True when more than half of a text of some length, sentence by sentence, is in `seen` (from sentence_set)."""
+    parts = [normalise(part) for part in re.split(r"[\n.!?]+", new.replace(IMAGE_MARK, "\n"))]
+    repeated = sum(len(part) for part in parts if part in seen)
+    return repeated > 100 and repeated * 2 > sum(map(len, parts))
