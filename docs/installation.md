@@ -1,6 +1,6 @@
 # Installation
 
-How to install Blogboek on a Synology NAS, update it and go back to an older version. Daily use is in the [admin guide](admin-guide.md).
+How to install Blogboek on a Synology NAS, update it and go back to an older version. Daily use is in the [admin guide](admin-guide.md). Installing it needs permission from the owner, see [LICENSE](../LICENSE).
 
 All names in this guide (`blogboek.example.nl`, `nas.example`, `192.0.2.10`) are placeholders.
 

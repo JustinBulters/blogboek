@@ -14,7 +14,7 @@ Only the latest version of `main`, which is the image `ghcr.io/justinbulters/blo
 
 ## Please do not test on a live site
 
-Run the app on your own computer instead: see [Try it on your own computer](README.md#try-it-on-your-own-computer).
+To investigate a security problem, you may run an unchanged copy in practice mode on your own computer: see [Run it locally](README.md#run-it-locally). Any other use needs permission, see [LICENSE](LICENSE).
 
 ## If you run Blogboek yourself
 

@@ -1,0 +1,22 @@
+Copyright (c) 2026 JustinBulters. All rights reserved.
+
+This is not open source software. The source code is public so that people can
+read it. No license is granted to use it.
+
+Without written permission from the copyright holder you may not use, run, copy,
+change, publish, distribute, sublicense or sell this software or any part of it,
+including the published container images.
+
+Exceptions:
+
+1. Rights that you have under the GitHub Terms of Service, such as viewing this
+   repository and forking it within GitHub, and rights that the law gives you and
+   that cannot be excluded.
+2. You may run an unchanged copy on your own computer, in practice mode, only to
+   investigate a security problem and report it as described in SECURITY.md.
+
+Third-party parts keep their own licenses. The font Overpass in app/static is
+licensed under the SIL Open Font License, see app/static/overpass-LICENSE.txt.
+
+The software is provided "as is", without warranty of any kind. As far as the law
+allows, the copyright holder is not liable for any damage that results from it.

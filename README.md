@@ -4,6 +4,8 @@
 
 A small self-hosted web app that helps the jury of a hiking event judge participant blogs. The interface is Dutch; code and guides are English, except the guide for judges.
 
+**This is not open source.** You may read the code, but not use, run, copy or change it without written permission: see [License](#license).
+
 ![The overview: one row per pair, with the Infocheck result, the provisional points and what to look at](docs/images/overzicht.png)
 
 ## How it works
@@ -31,9 +33,9 @@ The screenshots show practice mode, with made-up blogs and a fake AI.
 
 Changed something in `.env`? Restarting is not enough: see [Practice first](docs/admin-guide.md#practice-first) for the steps.
 
-## Try it on your own computer
+## Run it locally
 
-Practice mode needs no internet, API key or costs. With Python 3.14, in Windows PowerShell:
+Only with permission, or to investigate a [security problem](SECURITY.md). Practice mode needs no internet, API key or costs. With Python 3.14, in Windows PowerShell:
 
 ```powershell
 python -m venv .venv
@@ -57,5 +59,9 @@ pip install -r requirements.txt && pip install -r requirements-dev.txt && python
 `requirements.in` lists the direct dependencies; `requirements.txt` is the locked list, made with `uv pip compile requirements.in -o requirements.txt --generate-hashes`. The deploy script has its own tests in `tests/deploy.Tests.ps1`.
 
 Every push to `main` that changes more than documentation publishes a new image, which can restart a live app within minutes: see [Published image and automatic updates](docs/installation.md#published-image-and-automatic-updates).
+
+## License
+
+Copyright (c) 2026 JustinBulters. All rights reserved. The code is public to read only; see [LICENSE](LICENSE) for the terms and the few exceptions.
 
 The font [Overpass](https://github.com/RedHatOfficial/Overpass) is included under the SIL Open Font License.
