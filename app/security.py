@@ -1,6 +1,5 @@
 """Accounts, sessions, login throttling and CSRF."""
 import hashlib
-import hmac
 import ipaddress
 import secrets
 import threading
@@ -16,7 +15,11 @@ IDLE = 12 * 3600
 ABSOLUTE = 36 * 3600
 WINDOW = 15 * 60
 LIMITS = {"account": 5, "address": 30, "name": 200}
-MIN_PASSWORD = 10
+MIN_PASSWORD, MAX_PASSWORD = 10, 200
+
+ROLES = {"superadmin": "Superbeheerder", "admin": "Beheerder", "judge": "Jurylid"}
+ADMINS = ("superadmin", "admin")  # may open /admin
+MANAGES = {"superadmin": ("admin", "judge"), "admin": ("judge",)}  # accounts each role may add and change
 
 _hasher = PasswordHasher()  # Argon2id, defaults are above the OWASP minimum
 _slots = threading.Semaphore(3)  # each hash uses 64 MB, so limit how many run at once
@@ -25,6 +28,10 @@ _dummy = _hasher.hash(secrets.token_hex(8))
 
 class AuthError(Exception):
     """Dutch message for the user."""
+
+
+class ConfigError(Exception):
+    """A wrong value in .env. English message for the container log."""
 
 
 def cookie_name() -> str:
@@ -47,17 +54,22 @@ def _verify(stored: str, password: str) -> bool:
 def check_new_password(password: str):
     if len(password) < MIN_PASSWORD:
         raise AuthError(f"Kies een wachtwoord van minstens {MIN_PASSWORD} tekens.")
-    if len(password) > 200:
+    if len(password) > MAX_PASSWORD:
         raise AuthError("Het wachtwoord is te lang.")
+
+
+def _good_username(username) -> bool:
+    # a-z only: login() lowercases the name, but SQLite ignores case for these letters alone
+    return 2 <= len(username) <= 40 and username.isascii() and username.replace("-", "").replace(".", "").replace("_", "").isalnum()
 
 
 def create_user(username, name, password, role, by, must_change=True) -> int:
     username, name = username.strip(), name.strip()
-    if not (2 <= len(username) <= 40) or not username.replace("-", "").replace(".", "").replace("_", "").isalnum():
-        raise AuthError("Kies een gebruikersnaam van 2 tot 40 letters, cijfers, punten of streepjes.")
+    if not _good_username(username):
+        raise AuthError("Kies een gebruikersnaam van 2 tot 40 letters (a-z, zonder accenten), cijfers, punten of streepjes.")
     if not 1 <= len(name) <= 60:
         raise AuthError("Vul een naam in.")
-    if role not in ("admin", "judge"):
+    if role not in ("admin", "judge"):  # the superadmin comes from .env only
         raise AuthError("Kies een rol.")
     check_new_password(password)
     hashed = hash_password(password)
@@ -70,17 +82,37 @@ def create_user(username, name, password, role, by, must_change=True) -> int:
     return user_id
 
 
-def setup_open() -> bool:
-    return bool(settings.setup_token) and not db.value("SELECT COUNT(*) FROM users")
+def sync_superadmin():
+    """Give the one superadmin the name and password from .env.
+
+    Runs at every start, after a waiting backup is restored, so .env always wins over the database.
+    """
+    username, password = settings.superadmin_username, settings.superadmin_password
+    if not _good_username(username):
+        raise ConfigError("set SUPERADMIN_USERNAME in .env: 2 to 40 letters (a-z), digits, dots, dashes or underscores")
+    if not MIN_PASSWORD <= len(password) <= MAX_PASSWORD:
+        raise ConfigError(f"set SUPERADMIN_PASSWORD in .env: {MIN_PASSWORD} to {MAX_PASSWORD} characters")
+    with db.tx() as c:
+        for old in c.execute("SELECT id, username FROM users WHERE role='superadmin' AND username!=?", (username,)).fetchall():
+            c.execute("UPDATE users SET role='judge', active=0 WHERE id=?", (old["id"],))
+            _end_access(c, old["id"])
+            db.audit("systeem", "account gewijzigd", field=old["username"], old="superadmin", new="judge/0")
+        user = c.execute("SELECT * FROM users WHERE username=?", (username,)).fetchone()
+        if user and user["role"] == "superadmin" and user["active"] and _verify(user["pw_hash"], password):
+            return
+        hashed = hash_password(password)
+        if user:
+            c.execute("UPDATE users SET pw_hash=?, role='superadmin', active=1, must_change=0 WHERE id=?", (hashed, user["id"]))
+            c.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
+        else:
+            c.execute("INSERT INTO users(username,name,pw_hash,role,created_at) VALUES(?,?,?,'superadmin',?)",
+                      (username, ROLES["superadmin"], hashed, db.now()))
+        db.audit("systeem", "superbeheerder ingesteld uit .env", field=username)
 
 
-def first_admin(token, username, name, password):
-    if not setup_open() or not hmac.compare_digest(token.strip().encode(), settings.setup_token.encode()):
-        raise AuthError("De installatiecode klopt niet.")
-    with db.tx():
-        if db.value("SELECT COUNT(*) FROM users"):
-            raise AuthError("Er is al een beheerder.")
-        return create_user(username, name, password, "admin", "installatie", must_change=False)
+def _end_access(c, user_id):
+    c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+    c.execute("UPDATE pair_days SET claimed_by=NULL, claimed_at=NULL WHERE claimed_by=?", (user_id,))
 
 
 def set_password(user_id, password, by, must_change):
@@ -92,20 +124,41 @@ def set_password(user_id, password, by, must_change):
         db.audit(by, "wachtwoord gewijzigd", field=db.value("SELECT username FROM users WHERE id=?", user_id))
 
 
-def change_user(user_id, role, active, by):
+def may_manage(actor: dict, role) -> bool:
+    """Reads the actor again: it can be blocked or changed while its request is still open."""
+    current = db.value("SELECT role FROM users WHERE id=? AND active=1", actor["id"])
+    return role in MANAGES.get(current, ())
+
+
+def _managed(c, user_id, actor):
+    """The account, if `actor` may change it. Call this inside the transaction that makes the change."""
+    user = c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+    if user is None:
+        raise AuthError("Dit account bestaat niet.")
+    if not may_manage(actor, user["role"]):
+        raise AuthError("Je mag dit account niet wijzigen.")
+    return user
+
+
+def reset_password(user_id, password, actor: dict) -> str:
+    """Set a temporary password for someone else. Returns the username."""
     with db.tx() as c:
-        user = c.execute("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
-        if user is None or role not in ("admin", "judge"):
-            raise AuthError("Dit account bestaat niet.")
-        others = c.execute("SELECT COUNT(*) FROM users WHERE role='admin' AND active=1 AND id!=?", (user_id,)).fetchone()[0]
-        if not others and (role != "admin" or not active):
-            raise AuthError("Er moet minstens één actieve beheerder overblijven.")
+        user = _managed(c, user_id, actor)
+        set_password(user_id, password, actor["username"], must_change=True)
+    return user["username"]
+
+
+def change_user(user_id, role, active, actor: dict):
+    with db.tx() as c:
+        user = _managed(c, user_id, actor)
+        if not may_manage(actor, role):
+            raise AuthError("Je mag deze rol niet geven.")
         c.execute("UPDATE users SET role=?, active=? WHERE id=?", (role, int(active), user_id))
-        if not active or role != user["role"]:
-            c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
         if not active:
-            c.execute("UPDATE pair_days SET claimed_by=NULL, claimed_at=NULL WHERE claimed_by=?", (user_id,))
-        db.audit(by, "account gewijzigd", field=user["username"], old=f"{user['role']}/{user['active']}", new=f"{role}/{int(active)}")
+            _end_access(c, user_id)
+        elif role != user["role"]:
+            c.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        db.audit(actor["username"], "account gewijzigd", field=user["username"], old=f"{user['role']}/{user['active']}", new=f"{role}/{int(active)}")
 
 
 def client_address(peer: str, forwarded: str) -> str:
@@ -140,11 +193,6 @@ def _forget(keys: dict, moment: float):
         c.executemany("DELETE FROM login_failures WHERE key=? AND ts=?", [(key, moment) for key in keys.values()])
         if "account" in keys:
             c.execute("DELETE FROM login_failures WHERE key=?", (keys["account"],))
-
-
-def login_slot(address: str):
-    """Throttle for the setup page."""
-    _throttle({"address": f"i:{address}"})
 
 
 def login(username: str, password: str, address: str) -> str:

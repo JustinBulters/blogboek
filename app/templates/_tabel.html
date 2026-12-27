@@ -39,5 +39,5 @@
   </tbody>
 </table></div>
 {% elif all %}<p class="empty">Geen koppels met dit filter.</p>
-{% else %}<p class="empty">Er staan nog geen koppels in de lijst. Vul hierboven een koppelnummer in{% if user.role == 'admin' %}, of <a href="/admin#koppels">importeer een CSV-bestand</a>{% endif %}.</p>
+{% else %}<p class="empty">Er staan nog geen koppels in de lijst. Vul hierboven een koppelnummer in{% if user.role in ADMINS %}, of <a href="/admin#koppels">importeer een CSV-bestand</a>{% endif %}.</p>
 {% endif %}

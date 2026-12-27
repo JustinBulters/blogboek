@@ -28,7 +28,7 @@
   <h3>AI-beoordeling staat {{ 'aan' if ai_on else 'uit' }}</h3>
   {% if ai_message %}<p class="notice fout">{{ ai_message }}</p>{% endif %}
   <p>Met de AI aan gaat de tekst van elk blog naar Anthropic, zonder foto's en met e-mailadressen en telefoonnummers verborgen. Zet dit alleen aan als deelnemers dat weten. Uit betekent: mensen beoordelen alles met dezelfde vinklijsten.</p>
-  {% if not has_key and not practice %}<p class="notice let-op">Er is geen API-sleutel ingesteld. Vul ANTHROPIC_API_KEY_SONNET in het bestand .env in. Kies daarna in Container Manager Stop, Build en Start; alleen herstarten leest .env niet opnieuw.</p>{% endif %}
+  {% if not has_key and not practice %}<p class="notice let-op">Er is geen API-sleutel ingesteld. Vul ANTHROPIC_API_KEY_SONNET in het bestand .env in. Maak daarna de container opnieuw aan (zie de README: docker compose up -d, of Stop, Build en Start); alleen herstarten leest .env niet opnieuw.</p>{% endif %}
   <form method="post" action="/admin/ai" class="inline">{{ token() }}<input type="hidden" name="aan" value="{{ '0' if ai_on else '1' }}"><button {% if not ai_on %}data-confirm-button="Blogteksten gaan dan naar Anthropic. Weten de deelnemers dit?"{% endif %}>Zet de AI-beoordeling {{ 'uit' if ai_on else 'aan' }}</button></form>
   {% if ai_on %}<form method="post" action="/admin/ai/starten" class="inline">{{ token() }}{{ day_select() }}<label class="short">Koppel <input name="number" inputmode="numeric" placeholder="alle"></label><label class="tick"><input type="checkbox" name="opnieuw" value="1"> Betaal voor een nieuwe beoordeling</label><button>Start AI-beoordeling</button></form>{% endif %}
   <p class="meta">Model {{ ai_model }}. {{ usage.runs }} beoordelingen klaar, {{ '{:,}'.format(usage.tin).replace(',', '.') }} tokens in en {{ '{:,}'.format(usage.tout).replace(',', '.') }} uit, geschat ${{ '%.2f'|format(cost)|replace('.', ',') }}{% if budget %} van ${{ '%.2f'|format(budget)|replace('.', ',') }}{% endif %}. De echte kosten staan in de Claude Console.</p>
@@ -56,15 +56,15 @@
 </section>
 
 <section id="gebruikers"><h2>Gebruikers</h2>
-  <p>Zorg voor minstens twee beheerders. Een nieuwe gebruiker krijgt een tijdelijk wachtwoord.</p>
+  <p>{% if 'admin' in manages %}Je kunt beheerders en juryleden toevoegen.{% else %}Je kunt juryleden toevoegen. Een beheerder toevoegen of wijzigen kan alleen de superbeheerder.{% endif %} Een nieuwe gebruiker krijgt een tijdelijk wachtwoord.</p>
   <div class="scroll"><table class="list"><thead><tr><th>Naam</th><th>Gebruikersnaam</th><th>Rol</th><th></th></tr></thead><tbody>
-  {% for u in users %}<tr><th scope="row">{{ u.name }}{% if not u.active %} <small>geblokkeerd</small>{% endif %}</th><td>{{ u.username }}</td><td>{{ 'Beheerder' if u.role == 'admin' else 'Jurylid' }}</td>
-  <td class="actions">{% if u.id != user.id %}
-    <form method="post" action="/admin/gebruikers/{{ u.id }}">{{ token() }}<input type="hidden" name="role" value="{{ 'judge' if u.role == 'admin' else 'admin' }}"><input type="hidden" name="active" value="{{ u.active }}"><button class="plain">Maak {{ 'jurylid' if u.role == 'admin' else 'beheerder' }}</button></form>
+  {% for u in users %}<tr><th scope="row">{{ u.name }}{% if not u.active %} <small>geblokkeerd</small>{% endif %}</th><td>{{ u.username }}</td><td>{{ ROLES[u.role] }}</td>
+  <td class="actions">{% if u.role in manages %}
+    {% if 'admin' in manages %}<form method="post" action="/admin/gebruikers/{{ u.id }}">{{ token() }}<input type="hidden" name="role" value="{{ 'judge' if u.role == 'admin' else 'admin' }}"><input type="hidden" name="active" value="{{ u.active }}"><button class="plain">Maak {{ 'jurylid' if u.role == 'admin' else 'beheerder' }}</button></form>{% endif %}
     <form method="post" action="/admin/gebruikers/{{ u.id }}">{{ token() }}<input type="hidden" name="role" value="{{ u.role }}"><input type="hidden" name="active" value="{{ 0 if u.active else 1 }}"><button class="plain">{{ 'Blokkeer' if u.active else 'Deblokkeer' }}</button></form>
     <form method="post" action="/admin/gebruikers/{{ u.id }}" data-confirm="Nieuw tijdelijk wachtwoord voor {{ u.name }} maken?">{{ token() }}<input type="hidden" name="actie" value="wachtwoord"><button class="plain">Nieuw wachtwoord</button></form>{% endif %}</td></tr>{% endfor %}
   </tbody></table></div>
-  <form method="post" action="/admin/gebruikers" class="inline">{{ token() }}<label>Naam <input name="name" required maxlength="60" autocomplete="off"></label><label>Gebruikersnaam <input name="username" required maxlength="40" autocomplete="off" autocapitalize="none"></label><label>Rol <select name="role"><option value="judge">Jurylid</option><option value="admin">Beheerder</option></select></label><button>Voeg gebruiker toe</button></form>
+  <form method="post" action="/admin/gebruikers" class="inline">{{ token() }}<label>Naam <input name="name" required maxlength="60" autocomplete="off"></label><label>Gebruikersnaam <input name="username" required maxlength="40" autocomplete="off" autocapitalize="none"></label>{% if 'admin' in manages %}<label>Rol <select name="role"><option value="judge">Jurylid</option><option value="admin">Beheerder</option></select></label><button>Voeg gebruiker toe</button>{% else %}<input type="hidden" name="role" value="judge"><button>Voeg jurylid toe</button>{% endif %}</form>
 </section>
 
 <section id="backup"><h2>Back-up</h2>
@@ -72,7 +72,9 @@
   <form method="post" action="/admin/backup" class="inline">{{ token() }}<button class="primary">Maak back-up</button></form>
   {% if backups %}<ul>{% for b in backups %}<li><a href="/admin/backup/{{ b.name }}">{{ b.name }}</a> <small>{{ (b.size / 1024)|round|int }} kB</small></li>{% endfor %}</ul>{% endif %}
   {% if restore_ready %}<p class="notice let-op">Er staat een back-up klaar. Herstart de container om hem terug te zetten. De huidige gegevens worden dan eerst zelf opgeslagen als back-up.</p>{% endif %}
-  <form method="post" action="/admin/terugzetten" enctype="multipart/form-data" class="inline" data-confirm="Deze back-up klaarzetten? Na een herstart vervangt hij de huidige gegevens.">{{ token() }}<label>Back-up terugzetten <input type="file" name="file" accept=".zip" required></label><button>Zet klaar</button></form>
+  {% if user.role != 'superadmin' %}<p class="meta">Een back-up terugzetten kan alleen de superbeheerder.</p>{% else %}
+  <form method="post" action="/admin/terugzetten" enctype="multipart/form-data" class="inline" data-confirm="Deze back-up klaarzetten? Na een herstart vervangt hij de huidige gegevens.">{{ token() }}<label>Back-up terugzetten <input type="file" name="file" accept=".zip" required></label><button>Zet klaar</button></form>{% endif %}
+
 </section>
 
 <section id="logboek"><h2>Logboek</h2><p>De laatste 25 wijzigingen.</p>

@@ -3,7 +3,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from . import db, scoring
+from . import db, scoring, security
 from .settings import settings
 
 FLAGS = {
@@ -203,7 +203,7 @@ def release(number, day, user):
         state = _state(c, pair["id"], day)
         if state["claimed_by"] is None:
             return
-        if state["claimed_by"] != user["id"] and user["role"] != "admin":
+        if state["claimed_by"] != user["id"] and user["role"] not in security.ADMINS:
             raise JudgeError("Alleen een beheerder kan de claim van iemand anders vrijgeven.")
         c.execute("UPDATE pair_days SET claimed_by=NULL, claimed_at=NULL WHERE pair_id=? AND day=?", (pair["id"], day))
         db.audit(user["username"], "claim vrijgegeven", number, day, old=state["claimer"])
@@ -223,7 +223,7 @@ def reopen(number, day, user, reason):
         state = _state(c, pair["id"], day)
         if not state["confirmed_at"]:
             raise JudgeError("Deze beoordeling is niet bevestigd.")
-        if user["role"] != "admin" and state["confirmed_by"] != user["username"]:
+        if user["role"] not in security.ADMINS and state["confirmed_by"] != user["username"]:
             raise JudgeError("Alleen een beheerder of degene die bevestigde kan heropenen.")
         c.execute("UPDATE pair_days SET confirmed_at=NULL, confirmed_by=NULL, claimed_by=?, claimed_at=? WHERE pair_id=? AND day=?",
                   (user["id"], db.now(), pair["id"], day))

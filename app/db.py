@@ -18,7 +18,7 @@ _generation = 0
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, name TEXT NOT NULL,
-  pw_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin','judge')),
+  pw_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('superadmin','admin','judge')),
   active INTEGER NOT NULL DEFAULT 1, must_change INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(
   token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

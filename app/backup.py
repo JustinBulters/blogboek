@@ -51,6 +51,19 @@ def create() -> Path:
     return target
 
 
+def _layout(con) -> set:
+    return set(con.execute("SELECT type, name, sql FROM sqlite_master").fetchall())
+
+
+def _expected_layout() -> set:
+    fresh = sqlite3.connect(":memory:")
+    try:
+        fresh.executescript(db.SCHEMA)
+        return _layout(fresh)
+    finally:
+        fresh.close()
+
+
 def unpack(archive_path: Path, folder: Path):
     """Extract and verify a backup into `folder`. Raises RestoreError and leaves live data alone."""
     try:
@@ -69,9 +82,12 @@ def unpack(archive_path: Path, folder: Path):
                     raise RestoreError("De back-up is beschadigd.")
         check = sqlite3.connect(folder / DB_NAME)
         try:
-            tables = {r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if check.execute("PRAGMA integrity_check").fetchone()[0] != "ok" or not {"pairs", "scores", "users", "snapshots"} <= tables:
+            if check.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise RestoreError("De database in de back-up is niet geldig.")
+            if _layout(check) != _expected_layout():  # also refuses added triggers, which would run in the live database
+                raise RestoreError("Deze back-up is gewijzigd of komt uit een andere versie van Blogboek.")
+            check.execute("DELETE FROM sessions")
+            check.commit()
         finally:
             check.close()
     except (zipfile.BadZipFile, KeyError, ValueError, sqlite3.DatabaseError, OSError) as exc:

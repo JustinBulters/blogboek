@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import zipfile
 
 import pytest
@@ -79,6 +80,44 @@ def test_bad_backups_are_refused_and_data_stays(filled, kind):
     assert not (settings.data_dir.parent / "evil.pdf").exists()
 
 
+def edited(sql):
+    """A backup with a changed database and a correct checksum."""
+    with zipfile.ZipFile(backup.create()) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    path, target = settings.data_dir / "edit.sqlite", settings.data_dir / "edit.zip"
+    path.write_bytes(files["blogboek.sqlite"])
+    con = sqlite3.connect(path)
+    con.executescript(sql)
+    con.close()
+    manifest = json.loads(files["manifest.json"])
+    files["blogboek.sqlite"] = path.read_bytes()
+    manifest["files"]["blogboek.sqlite"] = backup._sha(path)
+    files["manifest.json"] = json.dumps(manifest).encode()
+    with zipfile.ZipFile(target, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return target
+
+
+@pytest.mark.parametrize("sql", [
+    "CREATE TRIGGER t AFTER UPDATE ON users BEGIN UPDATE users SET pw_hash='x'; END",
+    "CREATE VIEW extra AS SELECT * FROM users",
+    "ALTER TABLE users ADD COLUMN extra TEXT",
+    "DROP TRIGGER snapshots_fixed"])
+def test_a_backup_with_another_layout_is_refused(filled, sql):
+    with pytest.raises(backup.RestoreError, match="andere versie"):
+        backup.queue_restore(edited(sql))
+    assert not any(settings.restore_dir.iterdir())
+
+
+def test_logins_added_to_a_backup_are_removed(filled, tmp_path):
+    archive = edited("INSERT INTO sessions(token_hash,user_id,csrf,created,seen) SELECT 'x' || id, id, 'x', 9e9, 9e9 FROM users")
+    backup.unpack(archive, tmp_path / "uit")
+    con = sqlite3.connect(tmp_path / "uit" / "blogboek.sqlite")
+    assert con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 0 and con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 3
+    con.close()
+
+
 def test_purge_removes_all_participant_data(filled, browser):
     work("ai")
     backup.create()
@@ -103,9 +142,12 @@ def test_download_only_lists_real_backups(browser):
     assert admin.get("/admin/backup/blogboek.sqlite").status_code == 403
 
 
-def test_upload_through_the_browser(browser):
-    admin = browser("admin")
+def test_only_the_superadmin_restores_through_the_browser(boss, browser):
     data = backup.create().read_bytes()
-    admin.submit("/admin/terugzetten", files={"file": ("b.zip", data)})
-    assert "Herstart de container" in admin.get("/admin").text and any(settings.restore_dir.iterdir())
+    admin = browser("admin")
+    assert "/admin/terugzetten" not in admin.get("/admin").text
+    reply = admin.submit("/admin/terugzetten", files={"file": ("b.zip", data)})
+    assert reply.status_code == 403 and "Alleen de superbeheerder" in reply.text and not any(settings.restore_dir.iterdir())
+    boss.submit("/admin/terugzetten", files={"file": ("b.zip", data)})
+    assert "Herstart de container" in boss.get("/admin").text and any(settings.restore_dir.iterdir())
     assert not list(settings.tmp_dir.iterdir())

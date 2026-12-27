@@ -28,7 +28,7 @@ def _moment(stamp, form="%d-%m %H:%M"):
 
 
 _env.filters |= {"nl": verdict.nl, "num": lambda n: f"{n:g}", "moment": _moment}
-_env.globals |= {"FLAGS": judging.FLAGS, "practice": settings.practice}
+_env.globals |= {"FLAGS": judging.FLAGS, "ROLES": security.ROLES, "ADMINS": security.ADMINS, "practice": settings.practice}
 
 
 class LoginNeeded(Exception):
@@ -58,8 +58,20 @@ def user(request: Request) -> dict:
 
 
 def admin(found: dict = Depends(user)) -> dict:
-    if found["role"] != "admin":
+    if found["role"] not in security.ADMINS:
         raise Forbidden("Alleen een beheerder mag dit.")
+    return found
+
+
+def superadmin(found: dict = Depends(admin)) -> dict:
+    if found["role"] != "superadmin":
+        raise Forbidden("Alleen de superbeheerder mag dit.")
+    return found
+
+
+def own_password(found: dict = Depends(user)) -> dict:
+    if found["role"] == "superadmin":
+        raise Forbidden("Het wachtwoord van de superbeheerder staat in het bestand .env. Wijzig het daar.")
     return found
 
 
@@ -143,27 +155,8 @@ def health():
     return JSONResponse({"status": "ok" if ok else "error"}, 200 if ok else 503)
 
 
-@router.get("/setup")
-def setup_page(request: Request):
-    if not security.setup_open():
-        return RedirectResponse("/login", 303)
-    return page(request, "setup.html")
-
-
-@router.post("/setup")
-def setup(request: Request, data=Depends(_form)):
-    try:
-        security.login_slot(_address(request))
-        user_id = security.first_admin(str(data.get("code", "")), str(data.get("username", "")), str(data.get("name", "")), str(data.get("password", "")))
-    except security.AuthError as exc:
-        return page(request, "setup.html", 400, error=str(exc), given=data)
-    return _set_cookie(RedirectResponse("/admin", 303), security.start_session(user_id))
-
-
 @router.get("/login")
 def login_page(request: Request):
-    if security.setup_open():
-        return RedirectResponse("/setup", 303)
     return RedirectResponse("/", 303) if _session(request) else page(request, "login.html")
 
 
@@ -185,12 +178,12 @@ def logout(request: Request, data=Depends(form)):
 
 
 @router.get("/wachtwoord")
-def password_page(request: Request, found=Depends(user)):
+def password_page(request: Request, found=Depends(own_password)):
     return page(request, "wachtwoord.html")
 
 
 @router.post("/wachtwoord")
-def password(request: Request, found=Depends(user), data=Depends(form)):
+def password(request: Request, found=Depends(own_password), data=Depends(form)):
     try:
         security.check_current(found, str(data.get("current", "")), _address(request))
         security.set_password(found["id"], str(data.get("password", "")), found["username"], must_change=False)
@@ -332,7 +325,7 @@ def judge_page(request: Request, number: int, day: int = Depends(day_number), fo
     suspicious = [json.loads(r["result"]).get("_suspicious") for r in p["runs"]]
     return page(request, "beoordelen.html", p=p, day=day, posts=posts, snapshot=snapshot, content=content, fields=fields, mine=mine, model=model,
                 suspicious=[s for s in suspicious if s], verdict=verdict.verdict(p), deadline=deadline(day),
-                may_reopen=bool(p["confirmed_at"]) and (found["role"] == "admin" or p["confirmed_by"] == found["username"]))
+                may_reopen=bool(p["confirmed_at"]) and (found["role"] in security.ADMINS or p["confirmed_by"] == found["username"]))
 
 
 @router.post("/beoordelen/{number}/{day}")
@@ -411,7 +404,7 @@ def _admin(request, status=200, **values):
     return page(request, "admin.html", status, **{
         "current": current, "model_yaml": current["model_yaml"], "prompt": current["prompt"],
         "versions": db.rows("SELECT id,created_at,created_by,note FROM scoring_versions ORDER BY id DESC LIMIT 10"),
-        "pairs": db.rows("SELECT * FROM pairs ORDER BY number"), "users": db.rows("SELECT * FROM users ORDER BY name"),
+        "pairs": db.rows("SELECT * FROM pairs ORDER BY number"), "users": db.rows("SELECT * FROM users ORDER BY name"), "manages": security.MANAGES[_session(request)["role"]],
         "usage": usage, "cost": ai.spent(), "budget": settings.budget_usd, "ai_on": ai.is_on(), "ai_message": db.get_setting("ai_melding"),
         "has_key": bool(settings.api_key), "ai_model": settings.model_label, "backups": backup.listing(),
         "waiting": db.row("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running')")["n"],
@@ -490,7 +483,7 @@ def snapshot_all(found=Depends(admin), data=Depends(admin_form)):
 def switch_ai(found=Depends(admin), data=Depends(admin_form)):
     wanted = data.get("aan") == "1"
     if wanted and not (settings.practice or settings.api_key):
-        return back(found, "/admin#ai", "Vul eerst ANTHROPIC_API_KEY_SONNET in het bestand .env in. Kies daarna in Container Manager Stop, Build en Start; alleen herstarten leest .env niet opnieuw.", "fout")
+        return back(found, "/admin#ai", "Vul eerst ANTHROPIC_API_KEY_SONNET in het bestand .env in. Maak daarna de container opnieuw aan (zie de README: docker compose up -d, of Stop, Build en Start); alleen herstarten leest .env niet opnieuw.", "fout")
     db.set_setting("ai_aan", "1" if wanted else "0")
     db.set_setting("ai_melding", "")
     db.audit(found["username"], "AI-beoordeling", new="aan" if wanted else "uit")
@@ -540,9 +533,12 @@ def save_settings(found=Depends(admin), data=Depends(admin_form)):
 @router.post("/admin/gebruikers")
 def add_user(request: Request, found=Depends(admin), data=Depends(admin_form)):
     password = secrets.token_urlsafe(9)
-    username = str(data.get("username", "")).strip()
+    username, role = str(data.get("username", "")).strip(), str(data.get("role", ""))
     try:
-        security.create_user(username, str(data.get("name", "")), password, str(data.get("role", "")), found["username"])
+        with db.tx():
+            if not security.may_manage(found, role):
+                raise security.AuthError("Je mag deze rol niet geven.")
+            security.create_user(username, str(data.get("name", "")), password, role, found["username"])
     except security.AuthError as exc:
         return back(found, "/admin#gebruikers", str(exc), "fout")
     return _admin(request, new_login={"username": username, "password": password})
@@ -552,12 +548,10 @@ def add_user(request: Request, found=Depends(admin), data=Depends(admin_form)):
 def edit_user(request: Request, user_id: int, found=Depends(admin), data=Depends(admin_form)):
     try:
         if data.get("actie") == "wachtwoord":
-            username, password = db.value("SELECT username FROM users WHERE id=?", user_id), secrets.token_urlsafe(9)
-            if username is None or user_id == found["id"]:
-                raise security.AuthError("Wijzig je eigen wachtwoord via de knop Wachtwoord bovenaan.")
-            security.set_password(user_id, password, found["username"], must_change=True)
+            password = secrets.token_urlsafe(9)
+            username = security.reset_password(user_id, password, found)
             return _admin(request, new_login={"username": username, "password": password})
-        security.change_user(user_id, str(data.get("role", "")), data.get("active") == "1", found["username"])
+        security.change_user(user_id, str(data.get("role", "")), data.get("active") == "1", found)
     except security.AuthError as exc:
         return back(found, "/admin#gebruikers", str(exc), "fout")
     return back(found, "/admin#gebruikers", "Het account is gewijzigd.")
@@ -579,7 +573,8 @@ def download_backup(name: str, found=Depends(admin)):
 
 
 @router.post("/admin/terugzetten")
-def restore(found=Depends(admin), data=Depends(admin_form)):
+def restore(found=Depends(superadmin), data=Depends(admin_form)):
+    """Superadmin only: a backup contains the accounts, so an edited one could give its maker any role."""
     upload = data.get("file")
     if not hasattr(upload, "file") or not upload.filename:
         return back(found, "/admin#backup", "Kies eerst een back-upbestand.", "fout")

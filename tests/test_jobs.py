@@ -53,6 +53,24 @@ def test_new_text_or_prompt_gets_new_runs_and_old_ones_stay():
     assert counts() == (6, 6) and len(judging.overview(1)[0]["runs"]) == 2
 
 
+def test_a_crash_between_reading_and_queueing_keeps_the_ai_runs(monkeypatch):
+    class Killed(BaseException):
+        pass
+
+    def killed(*args):
+        raise Killed
+
+    db.set_setting("ai_aan", "1")
+    jobs.add_snapshot(make_pair(blog=False), 1, "test")
+    with monkeypatch.context() as crash:
+        crash.setattr(jobs, "add_ai", killed)
+        with pytest.raises(Killed):
+            jobs.step(("snapshot",))
+    jobs.recover()
+    work()
+    assert counts() == (2, 2)
+
+
 def test_confirmed_days_are_never_touched():
     pair = make_pair()
     db.con().execute("UPDATE pair_days SET confirmed_at='x', confirmed_by='test'")
@@ -135,7 +153,7 @@ def test_kill_during_a_run_loses_no_scores_and_makes_no_duplicates(tmp_path):
             token = re.search(r'name="csrf" value="([^"]+)"', web.get("/admin").text)
             return web.post(path, data={"csrf": token[1] if token else "", **data}, files=files)
 
-        web.post("/setup", data={"code": "installatie", "name": "A", "username": "admin", "password": "wachtwoord-123"})
+        web.post("/login", data={"username": "baas", "password": "een-lang-wachtwoord"})
         lines = "\n".join(f"{n},junioren,https://koppel-{n}.oefen.invalid" for n in range(101, 141))
         send("/admin/import", files={"file": ("k.csv", f"koppelnummer,categorie,url\n{lines}")})
         send("/admin/ai", aan="1")

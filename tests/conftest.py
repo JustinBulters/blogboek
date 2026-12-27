@@ -3,7 +3,7 @@ import tempfile
 from pathlib import Path
 
 os.environ.update(DATA_DIR=tempfile.mkdtemp(), CONFIG_DIR=str(Path(__file__).parent.parent / "config"), COOKIE_SECURE="true",
-                  PUBLIC_HOST="blogboek.example.nl", SETUP_TOKEN="installatie", ANTHROPIC_API_KEY_SONNET="", OEFENMODUS="false")
+                  PUBLIC_HOST="blogboek.example.nl", SUPERADMIN_USERNAME="baas", SUPERADMIN_PASSWORD="een-lang-wachtwoord", ANTHROPIC_API_KEY_SONNET="", OEFENMODUS="false")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -67,6 +67,13 @@ def browser(people):
             assert client.login(name).status_code == 303
         return client
     return make
+
+
+@pytest.fixture
+def boss(browser):
+    """The superadmin from .env, logged in."""
+    security.sync_superadmin()
+    return browser("baas")
 
 
 def work(*kinds):

@@ -153,8 +153,9 @@ def _run_snapshot(job, data):
             c.execute("UPDATE pair_days SET read_status='onleesbaar', read_message=? WHERE pair_id=? AND day=? AND confirmed_at IS NULL", (str(exc), pair_id, day))
             _finish(job, "failed", str(exc))
         return
-    _finish(job, "done")
-    add_ai(pair_id, day)
+    with db.tx():  # together, or a crash in between leaves the blog without AI proposals
+        _finish(job, "done")
+        add_ai(pair_id, day)
 
 
 def _run_ai(job, data):

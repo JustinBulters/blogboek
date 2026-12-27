@@ -17,11 +17,11 @@
   <nav aria-label="Hoofdmenu">
     <a href="/" {% if path == '/' or path.startswith('/beoordelen') %}aria-current="page"{% endif %}>Overzicht</a>
     <a href="/uitslag" {% if path == '/uitslag' %}aria-current="page"{% endif %}>Uitslag</a>
-    {% if user.role == 'admin' %}<a href="/admin" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Beheer</a>{% endif %}
+    {% if user.role in ADMINS %}<a href="/admin" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Beheer</a>{% endif %}
   </nav>
   <div class="who">
     <span>{{ user.name }}</span>
-    <a href="/wachtwoord">Wachtwoord</a>
+    {% if user.role != 'superadmin' %}<a href="/wachtwoord">Wachtwoord</a>{% endif %}
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Uitloggen</button></form>
   </div>
 </header>

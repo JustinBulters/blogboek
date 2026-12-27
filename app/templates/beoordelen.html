@@ -97,7 +97,7 @@
 {% elif p.confirmed_at %}
 <p class="meta">Bevestigd door {{ p.confirmed_by }} op {{ p.confirmed_at|moment('%d-%m om %H:%M') }}.</p>
 {% if may_reopen %}<form method="post" action="/heropenen/{{ p.number }}/{{ day }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf }}"><label>Reden om te heropenen <input name="reason" required minlength="5" maxlength="300"></label><button>Heropen</button></form>{% endif %}
-{% elif p.claimed_by %}{% if user.role == 'admin' %}<form method="post" action="/vrijgeven/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Geef de claim van {{ p.claimer }} vrij</button></form>{% endif %}
+{% elif p.claimed_by %}{% if user.role in ADMINS %}<form method="post" action="/vrijgeven/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Geef de claim van {{ p.claimer }} vrij</button></form>{% endif %}
 {% else %}<form method="post" action="/claim/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="primary">Claim koppel {{ p.number }}</button></form>{% endif %}
 {% if p.points is not none %}
 <div class="verdict"><h2>Oordeel volgens artikel 11</h2><p id="verdict">{{ verdict.text }}</p><button type="button" class="copy" data-copy="Koppel {{ p.number }}, dag {{ day }}: {{ verdict.text }}">Kopieer tekst</button></div>

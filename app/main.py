@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import backup, db, jobs, judging, scoring, web
+from . import backup, db, jobs, judging, scoring, security, web
 from .settings import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -72,12 +72,11 @@ async def lifespan(app):
     backup.apply_pending()
     db.init()
     scoring.seed()
+    security.sync_superadmin()
     if not settings.practice and not settings.api_key:
         log.info("no API key set, AI scoring is not available")
     if settings.practice:
         log.info("practice mode: fake blogs, fake AI, separate database")
-    if not db.value("SELECT COUNT(*) FROM users"):
-        log.info("no users yet, open /setup" if settings.setup_token else "no users yet, set SETUP_TOKEN in .env and restart")
     jobs.start()
     yield
     jobs.stop()
