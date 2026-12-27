@@ -90,7 +90,8 @@ Open `https://blogboek.example.nl` and log in with the superadmin from `.env`. T
 | | Superadmin | Admin (Beheerder) | Judge (Jurylid) |
 |---|---|---|---|
 | Judge blogs, see the results | yes | yes | yes |
-| Open **Beheer**: prompt, scoring model, pairs, AI, backups | yes | yes | no |
+| Read the AI prompt (**Prompt** in the menu) | yes | yes | yes |
+| Open **Beheer**: change the prompt and scoring model, pairs, AI, backups | yes | yes | no |
 | Add, block or reset judges | yes | yes | no |
 | Add, block or reset admins | yes | no | no |
 | Restore a backup | yes | no | no |

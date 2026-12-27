@@ -1,0 +1,9 @@
+{% extends "basis.html" %}
+{% block title %}Prompt voor de AI, Blogboek{% endblock %}
+{% block main %}
+<div class="pagehead"><h1>Prompt voor de AI</h1>{% if user.role in ADMINS %}<a class="button" href="/admin#model">Wijzig in Beheer</a>{% endif %}</div>
+<p>Met deze tekst beoordeelt de AI elk blog. De AI doet een voorstel, een jurylid beslist.{% if user.role not in ADMINS %} Wijzigen kan alleen een beheerder.{% endif %}</p>
+<p class="meta">Versie {{ current.id }}, bewaard op {{ current.created_at|moment('%d-%m om %H:%M') }} door {{ current.created_by }}.</p>
+<section class="reading" aria-label="Prompt"><div>{{ current.prompt|trim }}</div></section>
+<details class="reading"><summary>Vaste regels die de app toevoegt</summary><div>{{ rules }}</div></details>
+{% endblock %}

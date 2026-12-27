@@ -17,6 +17,7 @@
   <nav aria-label="Hoofdmenu">
     <a href="/" {% if path == '/' or path.startswith('/beoordelen') %}aria-current="page"{% endif %}>Overzicht</a>
     <a href="/uitslag" {% if path == '/uitslag' %}aria-current="page"{% endif %}>Uitslag</a>
+    <a href="/prompt" {% if path == '/prompt' %}aria-current="page"{% endif %}>Prompt</a>
     {% if user.role in ADMINS %}<a href="/admin" {% if path.startswith('/admin') %}aria-current="page"{% endif %}>Beheer</a>{% endif %}
   </nav>
   <div class="who">

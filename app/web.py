@@ -391,6 +391,15 @@ def results_csv(found=Depends(user)):
                     headers={"content-disposition": f'attachment; filename="blogboek-uitslag-{stamp}.csv"'})
 
 
+# ---------------------------------------------------------------- prompt
+
+@router.get("/prompt")
+def prompt_page(request: Request, found=Depends(user)):
+    """Read-only for every user. Admins change the prompt in /admin."""
+    current = db.row("SELECT id,prompt,created_at,created_by FROM scoring_versions ORDER BY id DESC LIMIT 1")
+    return page(request, "prompt.html", current=current, rules=ai.RULES.replace("-{nonce}", ""))
+
+
 # ---------------------------------------------------------------- admin
 
 @router.get("/admin")
