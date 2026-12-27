@@ -139,7 +139,7 @@ def test_download_only_lists_real_backups(browser):
     name = backup.create().name
     assert admin.get(f"/admin/backup/{name}").content.startswith(b"PK")
     assert admin.get("/admin/backup/..%2Fblogboek.sqlite").status_code in (403, 404)
-    assert admin.get("/admin/backup/blogboek.sqlite").status_code == 403
+    assert admin.get("/admin/backup/blogboek.sqlite").status_code == 404
 
 
 def test_only_the_superadmin_restores_through_the_browser(boss, browser):

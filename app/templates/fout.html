@@ -1,4 +1,13 @@
 {% extends "basis.html" %}
+{% block title %}Fout {{ code }}, Blogboek{% endblock %}
 {% block main %}
-<section class="narrow"><h1>Dat lukte niet</h1><p>{{ message }}</p><p><a href="/">Naar het overzicht</a></p></section>
+<section class="narrow lost">
+  {% if code == 404 %}
+  <svg viewBox="0 0 384 84" aria-hidden="true"><path d="M14 24H214"/><circle class="post-done" cx="14" cy="24" r="10"/><circle class="post-done" cx="114" cy="24" r="10"/><circle class="post-done" cx="214" cy="24" r="10"/><path class="off trail" d="M234 25c46 2 46 38 112 38"/><circle class="off" cx="366" cy="63" r="12"/></svg>
+  {% endif %}
+  <p class="errorcode">Fout {{ code }}</p>
+  {% if code == 404 %}<h1>{{ message.rstrip('.') }}</h1>{% if hint %}<p>{{ hint }}</p>{% endif %}
+  {% else %}<h1>Dat lukte niet</h1><p>{{ message }}</p>{% endif %}
+  <a class="button primary" href="/">{{ 'Naar het overzicht' if user else 'Naar inloggen' }}</a>
+</section>
 {% endblock %}

@@ -84,6 +84,22 @@ def work(*kinds):
     raise AssertionError("the queue does not become empty")
 
 
+def with_posts(text, day1="1JSV, 2JS, 3JSV, 4V", day2="5JSV, 6V, 6JS, 7JSV"):
+    """The scoring model with another list of posts. This one is made up: the real list is only in the app."""
+    for day, posts in ((1, day1), (2, day2)):
+        old = f"  {day}: [Post 1, Post 2, Post 3, Post 4]\n"
+        assert text.count(old) == 1
+        text = text.replace(old, f"  {day}: [{posts}]\n")
+    return text
+
+
+def enter_posts():
+    """What an admin does in Beheer: enter a list with letters."""
+    text = db.value("SELECT model_yaml FROM scoring_versions ORDER BY id DESC LIMIT 1")
+    scoring.save_version(with_posts(text), scoring.active().prompt, "admin", "")
+    return scoring.active()
+
+
 TEXT = "Wij zijn koppel 101 van scouting De Oefenaars. " * 6
 
 

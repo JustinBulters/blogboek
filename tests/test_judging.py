@@ -147,6 +147,10 @@ def test_wrong_and_shared_addresses_are_flagged(people):
 
 # ---- verdict and export
 
+def model_text():
+    return db.value("SELECT model_yaml FROM scoring_versions ORDER BY id DESC LIMIT 1")
+
+
 def judged(people, number=101, **scores):
     make_pair(number)
     judging.claim(number, 1, people["anna"])
@@ -156,7 +160,22 @@ def judged(people, number=101, **scores):
 
 def test_verdict_complete(people):
     found = judged(people)
-    assert found["definitief"] and found["text"] == "27 van 30 punten. Voldoet aan artikel 11."
+    assert found["definitief"]
+    assert found["text"] == "27 van 30 punten. Voldoet aan artikel 11. Niet gecontroleerd: schetsen en opdrachten uit het routeboekje."
+
+
+def test_verdict_with_the_route_booklet_filled_in(people):
+    model = scoring.active()
+    listed = model_text().replace("standaard: {1: 0, 2: 0}", "standaard: {1: [Kerktoren, Molen], 2: geen}", 1).replace("standaard: {1: 0, 2: 0}", "standaard: {1: 2, 2: geen}", 1)
+    scoring.save_version(listed, model.prompt, "admin", "")
+    found = judged(people, schets_2={"value": 0}, opdracht_1={"value": 0})
+    assert "Schetsen (Schets Molen), Opdrachten (nummer 1)" in found["text"] and "Niet gecontroleerd" not in found["text"]
+
+
+def test_verdict_on_a_day_without_assignments(people):
+    listed = model_text().replace("standaard: {1: 0, 2: 0}", "standaard: {1: geen, 2: geen}")
+    scoring.save_version(listed, scoring.active().prompt, "admin", "")
+    assert judged(people, opdrachten_in_blog={"value": 0, "checks": {"level": 0}})["text"] == "24 van 30 punten. Voldoet aan artikel 11."
 
 
 def test_verdict_names_what_is_missing(people):

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Blogboek{% endblock %}</title>
 <link rel="stylesheet" href="/static/app.css">
+<script src="/static/thema.js"></script>
 <link rel="icon" href="/static/icoon.svg" type="image/svg+xml">
 <script src="/static/app.js" defer></script>
 </head>
@@ -22,10 +23,13 @@
   </nav>
   <div class="who">
     <span>{{ user.name }}</span>
+    <button type="button" class="plain" data-thema-knop hidden></button>
     {% if user.role != 'superadmin' %}<a href="/wachtwoord">Wachtwoord</a>{% endif %}
     <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Uitloggen</button></form>
   </div>
 </header>
+{% else %}
+<div class="themabar"><button type="button" class="plain" data-thema-knop hidden></button></div>
 {% endif %}
 <main id="inhoud">
 {% if flash %}<p class="notice {{ flash.kind }}" role="status">{{ flash.message }}</p>{% endif %}

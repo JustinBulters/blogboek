@@ -33,7 +33,7 @@ def verdict(p: dict) -> dict:
     model, day = scoring.active(), p["day"]
     posts, parts = model.posts(day, p["category"]), []
     for c in model.criteria(day):
-        if not c["artikel11"]:
+        if not c["artikel11"] or c["id"].startswith("opdracht") and model.has_none("opdrachten", day, p["category"]):
             continue
         value = p["values"][c["id"]]
         saved, proposal = p["saved"].get(c["id"]), p["proposal"].get(c["id"])
@@ -46,7 +46,8 @@ def verdict(p: dict) -> dict:
         if keys:
             values = [p["values"][k] for k in keys]
             state = "onbekend" if None in values else "ja" if all(values) else "deels" if any(values) else "nee"
-            parts.append({"naam": name, "state": state, "missing": [f"nummer {n}" for n, v in enumerate(values, 1) if v == 0]})
+            names = {i["id"]: i["naam"] if i["op_naam"] else f"nummer {n}" for n, i in enumerate((i for i in model.items(day, p["category"]) if i["groep"] == group), 1)}
+            parts.append({"naam": name, "state": state, "missing": [names[k] for k, v in zip(keys, values) if v == 0]})
     states = [part["state"] for part in parts]
     if p["status"] == "leeg":
         result = "Geen blogboek"
@@ -71,6 +72,9 @@ def verdict(p: dict) -> dict:
     gaps = [f"{part['naam']} ({'; '.join(part['missing'])})" if part["missing"] else part["naam"] for part in parts if part["state"] in ("deels", "nee")]
     if gaps and result.startswith("Voldoet"):
         lines.append("Niet compleet: " + ", ".join(gaps) + ".")
+    unlisted = [group for group in ("schetsen", "opdrachten") if not model.is_listed(group, day, p["category"])]
+    if unlisted and result.startswith("Voldoet"):
+        lines.append(f"Niet gecontroleerd: {' en '.join(unlisted)} uit het routeboekje.")
     if day == 1 and result in ("Geen blogboek", "Voldoet niet"):
         lines.append("Zonder blogboek mag een koppel mogelijk niet starten op dag 2. De hikeleiding beslist.")
     if not final and result.startswith("Voldoet"):

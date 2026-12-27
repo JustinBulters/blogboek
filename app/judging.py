@@ -27,6 +27,26 @@ class JudgeError(Exception):
         self.fields = fields or {}
 
 
+OWN = "_own"  # kept with the ticks of a draft: which of them the judge changed
+
+
+def ticks(saved) -> dict:
+    """The saved ticks, or the chosen level, of one score."""
+    return {key: val for key, val in json.loads(saved["checks"]).items() if key != OWN}
+
+
+def own(saved, confirmed=False) -> list | None:
+    """Which ticks the judge changed. None: all of it is the judge's, because it is confirmed or because there are only points."""
+    checks = json.loads(saved["checks"])
+    return None if confirmed or not checks else checks.get(OWN, [])
+
+
+def _changed(told, ids, before) -> list[str]:
+    """The page tells which ticks the judge changed. What it does not mention stays a proposal, unless an earlier draft had it."""
+    earlier = own(before) if before else []
+    return [i for i in ids if i in (earlier or []) or isinstance(told, list) and i in told]
+
+
 def _nl(points) -> str:
     return f"{points:g}".replace(".", ",")
 
@@ -277,6 +297,11 @@ def save(number, day, user, data: dict, confirm=False) -> dict:
                         errors[key] = "Je wijkt af van de AI. Geef een korte reden."
                     elif computed is not None and points != computed:
                         errors[key] = f"De aangevinkte onderdelen geven {_nl(computed)} punten. Geef een korte reden voor het verschil."
+                if not confirm:  # 'Bewaar' also sends what nobody looked at, so remember what the judge did
+                    before = old.get(key)
+                    valid = before and (before["snapshot_id"], before["fingerprint"]) == (state["snapshot_id"], model.fingerprint(key, day, pair["category"]))
+                    ids = ["level"] if field["soort"] == "niveaus" else list(checks)
+                    checks = {**checks, OWN: _changed(given.get("changed"), ids, before if valid else None)}
             writes.append((key, float(points), checks, reason, low, high))
         remark = str(data.get("remark") or "").strip()[:1000]
         if confirm and not state["snapshot_id"] and len(remark) < 5:
@@ -296,7 +321,7 @@ def save(number, day, user, data: dict, confirm=False) -> dict:
                       "fingerprint=excluded.fingerprint, snapshot_id=excluded.snapshot_id, updated_by=excluded.updated_by, updated_at=excluded.updated_at",
                       (pair["id"], day, key, points, db.dumps(checks), reason, low, high, model.id, model.fingerprint(key, day, pair["category"]),
                        state["snapshot_id"], user["username"], db.now()))
-            if before is None or (before["value"], before["reason"], before["checks"]) != (points, reason, db.dumps(checks)):
+            if before is None or (before["value"], before["reason"], ticks(before)) != (points, reason, {k: v for k, v in checks.items() if k != OWN}):
                 was = _nl(before["value"]) if before else ("" if low is None else f"AI {_nl(low)} tot {_nl(high)}")
                 db.audit(user["username"], "score", number, day, key, was, _nl(points), reason)
         c.execute("UPDATE pair_days SET remark=? WHERE pair_id=? AND day=?", (remark, pair["id"], day))

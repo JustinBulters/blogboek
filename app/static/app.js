@@ -14,6 +14,7 @@ document.addEventListener("click", async event => {
   const label = button.textContent;
   try { await navigator.clipboard.writeText(button.dataset.copy); button.textContent = "Gekopieerd"; }
   catch { prompt("Kopieer deze tekst:", button.dataset.copy); }
+  if (button.closest("#tabel")) button.blur(); // the table does not refresh while something in it has the focus
   setTimeout(() => { button.textContent = label; }, 1500);
 });
 function clocks() {
@@ -92,6 +93,8 @@ if (columns) {
     const range = find(button.dataset.quote);
     if (!range) return;
     show("blog");
+    const whole = range.startContainer.parentElement.closest("details.whole");
+    if (whole) whole.open = true;
     if (window.Highlight) CSS.highlights.set("citaat", new Highlight(range));
     const spot = range.startContainer.parentElement;
     spot.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -151,7 +154,10 @@ if (form) {
       const checks = {}, level = field.querySelector("[data-level]:checked");
       all("[data-check]", field).forEach(b => { checks[b.dataset.check] = b.checked; });
       if (level) checks.level = Number(level.dataset.level);
-      scores[field.dataset.key] = { value: number(field), checks, reason: field.querySelector("[data-reason]")?.value || "" };
+      // What the judge changed on this page. The rest is still a proposal of the AI, until somebody confirms.
+      const changed = all("[data-check]", field).filter(b => b.checked !== b.defaultChecked).map(b => b.dataset.check);
+      if (all("[data-level]", field).some(r => r.checked !== r.defaultChecked)) changed.push("level");
+      scores[field.dataset.key] = { value: number(field), checks, changed, reason: field.querySelector("[data-reason]")?.value || "" };
       field.classList.remove("wrong"); message(field.querySelector("[data-error]"));
     }
     message(top); message(form.querySelector("[data-remark-error]"));

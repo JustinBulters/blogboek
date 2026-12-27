@@ -3,6 +3,7 @@
   <progress max="{{ all or 1 }}" value="{{ done }}">{{ done }} van {{ all }}</progress>
   <form method="post" action="/volgende/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button {% if not ready %}disabled{% endif %}>Beoordeel het volgende blog</button></form>
 </div>
+{% if not_listed %}<p class="notice let-op">{{ not_listed|join(' en ')|capitalize }} van dag {{ day }} zijn nog niet ingevuld. Zolang dat zo is, kan de Infocheck ze niet controleren en staat elk blog op Zelf kijken.{% if user.role in ADMINS %} <a href="/admin#model">Vul ze in bij Beheer</a>.{% else %} Een beheerder kan dat doen.{% endif %}</p>{% endif %}
 {% if ai_message %}<p class="notice fout">De AI-beoordeling is gestopt. {{ ai_message }}</p>{% endif %}
 <div class="filters">
   <nav aria-label="Filter">
@@ -15,13 +16,14 @@
 </div>
 {% if pairs %}
 <div class="scroll"><table class="list">
-  <thead><tr><th>Koppel</th><th>Status</th><th class="num">Punten</th><th>Let op</th><th>Momentopname</th><th><span class="sr">Acties</span></th></tr></thead>
+  <thead><tr><th>Koppel</th><th>Status</th><th>Infocheck</th><th class="num">Punten</th><th>Let op</th><th>Momentopname</th><th><span class="sr">Acties</span></th></tr></thead>
   <tbody>
   {% for p in pairs %}
   <tr class="is-{{ p.status }}">
     <th scope="row"><a href="/beoordelen/{{ p.number }}/{{ day }}">{{ p.number }}</a> <small>{{ p.category }}</small></th>
     <td><span class="status {{ p.status }}">{{ p.status_label }}</span>{% if p.claimer %} <small>{{ p.claimer }}</small>{% endif %}
       {% if p.message and p.status in ('onleesbaar', 'leeg', 'wacht') %}<small class="block">{{ p.message }}</small>{% endif %}</td>
+    <td>{% if p.info %}<span class="info {{ p.info.result }}">{{ p.info.label }}</span>{% if p.info.todo %} <small class="block">{{ p.info.todo }}</small>{% endif %}{% if p.info.result == 'mist' %}<button type="button" class="plain copy" data-copy="{{ p.info.text }}">Kopieer tekst voor het koppel</button>{% endif %}{% endif %}</td>
     <td class="num">{% if p.points is not none %}<span class="{{ '' if p.confirmed_at else 'proposal' }}">{{ p.points|nl }}</span> <small>van {{ p.max|nl }}{% if not p.confirmed_at %}, voorlopig{% endif %}</small>{% endif %}</td>
     <td>{% for f in p.flags %}<span class="flag {{ f }}">{{ FLAGS[f] }}</span> {% endfor %}</td>
     <td>{% if p.taken_at %}{{ p.taken_at|moment }}{% endif %}</td>

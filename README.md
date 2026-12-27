@@ -85,7 +85,17 @@ Open `https://blogboek.example.nl` and log in with the superadmin from `.env`. T
 
 1. Create at least one admin and an account for every judge. Each new account gets a temporary password, which its owner replaces at the first login.
 2. Import the pairs, or let judges add them by pair number. The CSV starts with `koppelnummer,categorie,url`; see [example.csv](example.csv). A semicolon works too.
-3. Check the scoring model: number of posts, sketches and assignments per day, and the start of day 2.
+3. Check the scoring model: the start of day 2, and enter the posts of each day. The letters behind a post number say which categories come there: `1JSV` is for everyone, `2JS` not for veteranen, `4V` only for veteranen. The app shows them as Post 1, Post 2 and Post 4. The four posts per day in `config/scoring.yaml` are examples: do not put the real list there in a public repository.
+4. Fill in the sketches and assignments from the route booklet, in the same scoring model, before the AI starts. Use a list of names, a number, or `geen` for a day without any. `0` means not filled in yet, and then the Infocheck never says **Compleet**:
+
+   ```yaml
+   schetsen:
+     standaard: {1: [Kerktoren, Brug over de beek], 2: geen}
+   opdrachten:
+     standaard: {1: [Morsecode, Raadsel], 2: 3}
+   ```
+
+   Do not put the real names in `config/scoring.yaml` in a public repository: participants could read them before the event. Changing a list later means that the AI has to read those blogs again.
 
 | | Superadmin | Admin (Beheerder) | Judge (Jurylid) |
 |---|---|---|---|
@@ -100,7 +110,7 @@ There is one superadmin, and `.env` always wins: at every start the app takes ov
 
 ## Practice first
 
-Set `OEFENMODUS=true` to use fake blogs and a fake AI, without internet or costs. [example.csv](example.csv) contains addresses that work in practice mode. To see the day 2 blogs, set the overview to day 2 first. Practice data has its own database in `data/oefening`, so accounts and scores never mix with the real ones. Only the superadmin exists in both: create the other accounts again after switching.
+Set `OEFENMODUS=true` to use fake blogs and a fake AI, without internet or costs. [example.csv](example.csv) contains addresses that work in practice mode. To see the day 2 blogs, set the overview to day 2 first. Practice data has its own database in `data/oefening`, so accounts and scores never mix with the real ones. Only the superadmin exists in both: create the other accounts and fill in the sketches and assignments again after switching. The fake AI recognises the sentences of the fake blogs, so the Infocheck gives a realistic mix of results.
 
 After every change in `.env`, choose **Stop**, **Build** and **Start** in Container Manager, or run `sudo docker compose up -d` if you use the [published image](#published-image-and-automatic-updates). **Restart** alone does not read `.env` again.
 
@@ -111,6 +121,18 @@ After every change in `.env`, choose **Stop**, **Build** and **Start** in Contai
 - Day 2 counts only text that is new since the day 1 snapshot. Take the day 1 snapshot of every pair before the start of day 2.
 - Cannot read a blog? The overview says why. A judge can upload a PDF, or judge from the blog itself and write that in the remark.
 - Download a backup and the results CSV after each day, and in between.
+
+## Infocheck
+
+With the AI on, nobody has to read every blog. The overview shows one result per pair:
+
+| Result | Meaning | What to do |
+|---|---|---|
+| **Compleet** | Both AI readings found everything, with a quote that is really in the blog | Look at the photos, give the points for layout, sketches and assignments, confirm |
+| **Mist ...** | Both readings agree that something is not there | Pass on the ready-made text to the pair |
+| **Zelf kijken** | The readings differ, the AI has doubts, a quote is not in the blog, a list is not filled in, or the AI could not read the blog (only photos, or too long) | Look at the parts that are named |
+
+It checks the introduction, the report per post, every sketch and assignment on the list, whether an assignment has a post of its own, and whether posts were placed or changed after the closing time (**Beheer > Dag en tijden**, 15:30 on day 2). The AI cannot see photos: it finds where the blog names a sketch, and the app counts the photos there. The Infocheck does not change any points. What a judge changes counts at once, and everything else that was filled in counts after confirming. If the blog or the lists change after that, the Infocheck asks for a new look.
 
 ## AI proposals
 

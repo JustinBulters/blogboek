@@ -17,6 +17,9 @@ from .settings import settings
 DAYS = (1, 2)
 ITEM_MAX = 10  # article 11: at most 10 points per sketch and per assignment
 KINDS = ("onderdelen", "per_post", "niveaus", "vrij")
+GROUPS = (("schetsen", "schets", "Schets"), ("opdrachten", "opdracht", "Opdracht"))
+WORDING = ("naam", "mist")  # only change texts on the screen, so they never make a score outdated
+VISITORS = re.compile(r"(?<=\d)[A-Za-z]+$")  # the letters in 2JS: which categories come to this post
 
 
 class ModelError(ValueError):
@@ -72,20 +75,22 @@ class ScoringModel:
         except (KeyError, ValueError):
             raise ModelError("Vul bij 'dag2_vanaf' een datum en tijd in, zoals 2026-12-29T06:00.") from None
         for day in DAYS:
+            self._check_visitors(day)
             for category in self.categories:
                 posts = self.posts(day, category)
-                _need(isinstance(posts, list) and 0 < len(posts) <= 20, f"Vul 1 tot 20 posten in voor dag {day}.")
+                _need(0 < len(posts) <= 20, f"Vul voor dag {day} 1 tot 20 posten in waar {category} komen.")
+                _need(len(set(posts)) == len(posts), f"Een post staat voor {category} dubbel in de lijst van dag {day}.")
                 for group in ("schetsen", "opdrachten"):
-                    count = self._count(group, day, category)
-                    _need(isinstance(count, int) and 0 <= count <= 20, f"Het aantal {group} voor dag {day} moet 0 tot 20 zijn.")
+                    self._check_listed(group, day, category)
         seen = set()
         for criterion in raw["criteria"]:
             key, name = criterion["id"], criterion["naam"]
             _need(re.fullmatch(r"[a-z][a-z0-9_]{1,30}", str(key)), f"De id '{key}' mag alleen kleine letters, cijfers en _ bevatten.")
-            _need(key not in seen and not key.startswith(("schets_", "opdracht_")), f"De id '{key}' is dubbel of niet toegestaan.")
+            _need(key not in seen and key not in ("infocheck", "suspicious") and not key.startswith(("schets_", "opdracht_")),
+                  f"De id '{key}' is dubbel of niet toegestaan.")
             seen.add(key)
             for part in _parts(criterion):
-                extra = set(part) - {"id", "tekst", "punten", "kort"}
+                extra = set(part) - {"id", "tekst", "punten", "kort", *WORDING}
                 _need(not extra, f"{name}: onbekende tekst '{', '.join(map(str, extra))}'. Zet een tekst met een komma tussen aanhalingstekens.")
             _need(criterion["soort"] in KINDS, f"{name}: 'soort' moet een van deze zijn: {', '.join(KINDS)}.")
             _need(criterion["beoordelaar"] in ("ai", "mens"), f"{name}: 'beoordelaar' moet ai of mens zijn.")
@@ -114,28 +119,89 @@ class ScoringModel:
         levels = criterion["niveaus"]
         return levels[day] if isinstance(levels, dict) else levels
 
-    def _count(self, group, day, category):
+    def _listed(self, group, day, category):
+        """As written in the model: a number, a list of names, or 'geen'. 0 means: not filled in yet."""
         table = self.raw.get(group) or {}
         return {**(table.get("standaard") or {}), **(table.get(category) or {})}.get(day, 0)
 
+    def _check_listed(self, group, day, category):
+        found = self._listed(group, day, category)
+        names = [str(name).strip() for name in found] if isinstance(found, list) else []
+        _need(found == "geen" or (isinstance(found, int) and 0 <= found <= 20) or 0 < len(names) <= 20,
+              f"Vul bij {group} voor dag {day} een aantal van 0 tot 20 in, een lijst met namen, of geen.")
+        if isinstance(found, list):
+            _need(all(isinstance(name, (str, int, float)) and not isinstance(name, bool) for name in found) and all(0 < len(name) <= 80 for name in names),
+                  f"Elke naam bij {group} voor dag {day} is een tekst van 1 tot 80 tekens. Zet een naam met een dubbele punt tussen aanhalingstekens.")
+            _need(len({name.casefold() for name in names}) == len(names), f"Een naam bij {group} voor dag {day} staat er dubbel in.")
+
+    def is_listed(self, group, day, category) -> bool:
+        """False while nobody has filled in the sketches or assignments of this day. 'geen' counts as filled in."""
+        return self._listed(group, day, category) != 0
+
+    def has_none(self, group, day, category) -> bool:
+        """An admin filled in that there are none on this day."""
+        return self._listed(group, day, category) == "geen"
+
+    def check_keys(self):
+        """Refuse typing mistakes that would silently switch off a list. Only for new versions: a stored model must always load."""
+        for group, _, _ in GROUPS:
+            for category, days in (self.raw.get(group) or {}).items():
+                _need(category in ("standaard", *self.categories), f"Bij {group} staat '{category}'. Kies standaard of een van: {', '.join(self.categories)}.")
+                _need(isinstance(days, dict) and set(days) <= set(DAYS), f"Bij {group}, {category} kun je alleen dag 1 en 2 invullen.")
+        return self
+
+    def _letter(self, category) -> str:
+        return str(self.raw["categorieen"][category].get("letter", "")).upper()
+
+    def _visitors(self, post) -> str:
+        """The category letters behind the number of a post. Empty when there are none, so everyone comes there."""
+        found = VISITORS.search(str(post).strip())
+        letters = found[0].upper() if found else ""
+        return letters if set(letters) & set(map(self._letter, self.categories)) else ""
+
+    def _own_posts(self, day, category):
+        return ((self.raw.get("posten_per_categorie") or {}).get(category) or {}).get(day)
+
+    def _check_visitors(self, day):
+        known = {self._letter(category) for category in self.categories} - {""}
+        for listed in (self.raw["posten"][day], *(self._own_posts(day, category) or [] for category in self.categories)):
+            _need(isinstance(listed, list) and all(isinstance(post, (str, int)) and str(post).strip() for post in listed),
+                  f"Vul voor dag {day} een lijst met posten in, zoals [1JSV, 2JS].")
+            for post in listed:
+                wrong = sorted(set(self._visitors(post)) - known)
+                _need(not wrong, f"Post {post}: geen categorie heeft de letter {', '.join(wrong)}. Gebruik {', '.join(sorted(known))}.")
+
     def posts(self, day, category) -> list[str]:
-        special = (self.raw.get("posten_per_categorie") or {}).get(category) or {}
-        return special.get(day) or self.raw["posten"][day]
+        """The posts where this category comes, in order, without the letters: Post 2 for 2JS."""
+        own, names = self._own_posts(day, category), []
+        for post in own or self.raw["posten"][day]:
+            letters, name = self._visitors(post), str(post).strip()
+            if letters:
+                if not own and self._letter(category) not in letters:
+                    continue
+                name = VISITORS.sub("", name)
+            names.append(f"Post {name}" if name.isdigit() else name)
+        return names
 
     def criteria(self, day) -> list[dict]:
         found = []
         for c in self.raw["criteria"]:
             if day in c["max"]:
                 found.append({"id": c["id"], "naam": c["naam"], "soort": c["soort"], "ai": c["beoordelaar"] == "ai",
-                              "uitleg": c.get("uitleg", ""), "artikel11": bool(c.get("artikel11")), "max": c["max"][day], "onderdelen": c.get("onderdelen", []),
+                              "uitleg": c.get("uitleg", ""), "artikel11": bool(c.get("artikel11")), "max": c["max"][day], "onderdelen": c.get("onderdelen") or [],
                               "niveaus": self._levels(c, day) if c["soort"] == "niveaus" else []})
         return found
 
     def items(self, day, category) -> list[dict]:
-        """Sketches and assignments: judge-only, on top of the blog points."""
-        return [{"id": f"{key}_{n}", "naam": f"{name} {n}", "max": ITEM_MAX, "groep": group}
-                for group, key, name in (("schetsen", "schets", "Schets"), ("opdrachten", "opdracht", "Opdracht"))
-                for n in range(1, self._count(group, day, category) + 1)]
+        """Sketches and assignments. Judges give the points, on top of the blog points. The AI only looks whether they are there."""
+        found = []
+        for group, key, label in GROUPS:
+            listed = self._listed(group, day, category)
+            names = [str(name).strip() for name in listed] if isinstance(listed, list) else [] if listed == "geen" else range(1, listed + 1)
+            for n, name in enumerate(names, 1):
+                full = str(name) if str(name).casefold().startswith(key) else f"{label} {name}"
+                found.append({"id": f"{key}_{n}", "naam": full, "max": ITEM_MAX, "groep": group, "op_naam": isinstance(listed, list)})
+        return found
 
     def maximum(self, day) -> float:
         return self.raw["maximum"][day]
@@ -169,13 +235,15 @@ class ScoringModel:
     def fingerprint(self, key, day, category) -> str:
         """Changes when anything that influences this score changes."""
         criterion = next((c for c in self.criteria(day) if c["id"] == key), None)
-        parts = [criterion or ITEM_MAX]
+        parts = [_scored(criterion) if criterion else ITEM_MAX]
+        parts += [i["naam"] for i in self.items(day, category) if i["id"] == key and i["op_naam"]]
         if criterion and criterion["soort"] == "per_post":
             parts.append(self.posts(day, category))
         return _digest(parts)
 
     def ai_fingerprint(self, day, category) -> str:
-        return _digest([self.prompt, [c for c in self.criteria(day) if c["ai"]], self.posts(day, category)])
+        items = [[i["id"], i["naam"]] for i in self.items(day, category)]
+        return _digest([self.prompt, [_scored(c) for c in self.criteria(day) if c["ai"]], self.posts(day, category), "infocheck", items])
 
     def answer_schema(self, day, category) -> dict:
         def obj(properties):
@@ -190,8 +258,19 @@ class ScoringModel:
                 check = obj({"present": {"type": "boolean"}, "quote": {"type": "string"}})
                 fields = {i: check for i in self.check_ids(c, self.posts(day, category))}
             properties[c["id"]] = obj({**fields, "reason": {"type": "string"}, "doubt": {"type": "boolean"}})
+        items = {}
+        for i in self.items(day, category):
+            fields = {"present": {"type": "boolean"}, "quote": {"type": "string"}}
+            items[i["id"]] = obj({**fields, "own_post": {"type": "boolean"}} if i["groep"] == "opdrachten" else fields)
+        if items:
+            properties["infocheck"] = obj({**items, "reason": {"type": "string"}, "doubt": {"type": "boolean"}})
         properties["suspicious"] = obj({"found": {"type": "boolean"}, "quote": {"type": "string"}})
         return obj(properties)
+
+
+def _scored(criterion) -> dict:
+    """The criterion without texts that do not influence a score."""
+    return {**criterion, "onderdelen": [{k: v for k, v in part.items() if k not in WORDING} for part in criterion["onderdelen"]]}
 
 
 def _digest(obj) -> str:
@@ -223,7 +302,7 @@ def seed():
 def save_version(text: str, prompt: str, username: str, note: str) -> int | None:
     """Validate and store a new version. Returns None when nothing changed."""
     text, prompt = text.replace("\r\n", "\n"), prompt.replace("\r\n", "\n")
-    ScoringModel.parse(text, prompt)
+    ScoringModel.parse(text, prompt).check_keys()
     current = db.row("SELECT * FROM scoring_versions ORDER BY id DESC LIMIT 1")
     if (current["model_yaml"].strip(), current["prompt"].strip()) == (text.strip(), prompt.strip()):
         return None

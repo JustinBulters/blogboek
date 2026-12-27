@@ -20,9 +20,30 @@
 <div class="flags">{% for f in p.flags %}<span class="flag {{ f }}">{{ FLAGS[f] }}</span> {% endfor %}
 {% for s in suspicious %}<p>De AI vond een aanwijzing in het blog die de beoordeling probeert te sturen: <q>{{ s }}</q></p>{% endfor %}</div>
 {% endif %}
-<div class="tabs" role="group" aria-label="Weergave"><button type="button" data-view="blog">Blog</button><button type="button" data-view="score">Beoordeling</button></div>
+<div class="tabs" role="group" aria-label="Weergave"><button type="button" data-view="blog">{{ 'Infocheck' if p.info else 'Blog' }}</button><button type="button" data-view="score">Beoordeling</button></div>
 <div class="columns">
-<section class="blog" aria-label="Momentopname van het blog">
+<section class="blog" aria-label="{{ 'Infocheck en blog' if p.info else 'Momentopname van het blog' }}">
+  {% if p.info %}
+  <div class="infocheck">
+    <h2>Infocheck <span class="info {{ p.info.result }}">{{ p.info.label }}</span></h2>
+    {% if p.info.todo %}<p>{{ p.info.todo }}</p>{% endif %}
+    <table><tbody>
+    {% for r in p.info.rows %}<tr><th scope="row">{{ r.name }}</th><td class="is-{{ r.state }}">{{ r.value }}</td><td>{{ r.detail }}{% if r.quote %}<button type="button" class="quote" data-quote="{{ r.quote }}">{{ r.quote }}</button>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody></table>
+    {% if p.info.text %}<div class="pass"><h3>Tekst voor het koppel</h3>
+    {% if p.info.result == 'kijken' %}<p class="warn">Kijk eerst zelf naar de onderdelen met Zelf kijken. Die staan niet in deze tekst.</p>{% endif %}
+    <p>{{ p.info.text }}</p><button type="button" class="copy" data-copy="{{ p.info.text }}">Kopieer tekst</button></div>{% endif %}
+  </div>
+  {% endif %}
+  {% if photos %}
+  <div class="photos" id="fotos"><h2>Foto's</h2>
+    {% for group in photos %}<h3>{{ group.title or 'Zonder titel' }}{% if group.note %} <small>{{ group.note }}</small>{% endif %}</h3>
+    <ul>{% for photo in group.photos %}<li><a href="{{ photo.src }}" target="_blank" rel="noopener noreferrer"><img src="{{ photo.src }}" alt="{{ photo.alt or 'Foto ' ~ loop.index }}" loading="lazy" referrerpolicy="no-referrer"></a></li>{% endfor %}</ul>{% endfor %}
+    {% if more_photos %}<p class="meta">Dit zijn de eerste foto's. De rest staat in het blog zelf.</p>{% endif %}
+  </div>
+  {% endif %}
+  {% if p.info and p.info.fold and content %}<details class="whole"><summary>Toon het hele blog</summary>{% endif %}
   {% if snapshot %}
   <p class="meta">Opgenomen op {{ snapshot.taken_at|moment('%d-%m om %H:%M') }}{% if snapshot.url %}, <a href="{{ snapshot.url }}" target="_blank" rel="noopener noreferrer">open het blog zelf</a>{% endif %}{% if snapshot.file %}, <a href="/pdf/{{ snapshot.id }}" target="_blank" rel="noopener">open de PDF</a>{% endif %}.
   Tekst en indeling zijn vastgelegd. Foto's komen live van het blog en kunnen later anders zijn.{% if p.message %} {{ p.message }}{% endif %}</p>
@@ -43,6 +64,7 @@
   {% else %}
   <p class="empty">Er is nog geen momentopname.{% if p.message %} {{ p.message }}{% endif %}</p>
   {% endif %}
+  {% if p.info and p.info.fold and content %}</details>{% endif %}
   {% if not p.confirmed_at %}
   <div class="source">
     {% if p.url and p.status != 'bezig' %}<form method="post" action="/momentopname/{{ p.number }}/{{ day }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>{{ 'Lees het blog opnieuw' if snapshot else 'Lees het blog' }}</button></form>{% endif %}

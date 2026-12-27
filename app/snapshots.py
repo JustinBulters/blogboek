@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 from . import db, scoring
 from .readers import Blog, Post
 from .settings import settings
-from .textutil import IMAGE_MARK, added_lines, html_to_text, is_repeat, line_set, mask, sentence_set, text_length
+from .textutil import IMAGE_MARK, added_lines, html_to_text, is_repeat, line_set, mask, photo_addresses, sentence_set, text_length
 
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 LITTLE_TEXT = 200
@@ -72,6 +72,23 @@ def classify(posts, texts, day, source, base, base_posts, day2_from):
     if sum(text_length(counts) for *_, counts in result) < LITTLE_TEXT:
         warnings.append("weinig_tekst")
     return result, sorted(set(warnings))
+
+
+def photos_added(snapshot) -> dict[str, set[str]]:
+    """Day 2: addresses of photos that were added to posts of day 1, by post id.
+
+    In the text a new photo looks the same as an old one, so such a post can seem unchanged. Only the addresses tell.
+    """
+    if snapshot["day"] != 2 or not snapshot["base_snapshot_id"]:
+        return {}
+    before = {post["ext_id"]: post["html"] for post in db.rows("SELECT ext_id, html FROM snapshot_posts WHERE snapshot_id=?", snapshot["base_snapshot_id"])}
+    found = {}
+    for post in db.rows("SELECT ext_id, html FROM snapshot_posts WHERE snapshot_id=? AND state!='new'", snapshot["id"]):
+        if post["ext_id"] in before and "<img" in post["html"]:
+            fresh = photo_addresses(post["html"]) - photo_addresses(before[post["ext_id"]])
+            if fresh:
+                found[post["ext_id"]] = fresh
+    return found
 
 
 def store(pair_id, day, blog: Blog, url, username, source="web", file=None) -> int | None:

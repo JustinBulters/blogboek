@@ -6,9 +6,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import anthropic
 import pytest
 
-from app import ai, db, jobs, judging, scoring
+from app import ai, db, jobs, judging, practice, scoring
+from app.readers import Blog, Post
 from app.settings import settings
-from conftest import TEXT, make_blog, make_pair, work
+from conftest import TEXT, enter_posts, make_blog, make_pair, work
 
 
 def answer(**changes):
@@ -167,6 +168,25 @@ def test_budget_in_the_app(api, monkeypatch):
     api[0].append(message(answer()))
     run()
     assert len(api[1]) == 1 and "in de app" in db.get_setting("ai_melding")
+
+
+@pytest.mark.parametrize("number,day,third", [(101, 1, "Post 3"), (301, 1, "Post 4"), (201, 2, "Post 7")])
+def test_the_ai_gets_the_real_number_of_every_post(monkeypatch, number, day, third):
+    """post3 is the third post of this category. That is Post 4 for veteranen here, because they skip Post 2."""
+    class Steady:
+        random, uniform, choice = lambda self: 0.5, lambda self, low, high: low, lambda self, options: options[0]
+    monkeypatch.setattr(practice, "_rng", lambda *parts: Steady())
+    model = enter_posts()
+    category = model.category_for(number)
+    names = model.posts(day, category)
+    text = "".join(f"<p>De route naar {n.lower()} ging door het bos.</p><p>Bij {n.lower()} stond een tent.</p><p>Op {n.lower()} moesten we iets doen.</p>"
+                   for n in names if n != third)
+    make_pair(number, day, Blog("Test", [Post("b", "Verslag", text, f"2026-12-{27 + day}T12:00:00+01:00")]))
+    system, user, schema, _ = ai.build(db.row("SELECT * FROM snapshots"), model, category)
+    assert f"- post3: {third}\n" in system and len(names) == 3 and "- post4:" not in system
+    checks = json.loads(practice.answer(system, user, schema, 1)[0])["verslag"]
+    assert {i for i, found in checks.items() if i.startswith("post") and not found["present"]} == {"post3_route", "post3_post", "post3_activiteit"}
+    assert len([i for i in checks if i.startswith("post")]) == 9
 
 
 def test_ai_is_off_by_default_and_needs_a_key(api):

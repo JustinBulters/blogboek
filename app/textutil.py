@@ -69,6 +69,32 @@ def for_display(pages: list[str], budget=1_500_000) -> list[tuple[str, int]]:
     return result
 
 
+class _Photos(HTMLParser):
+    def __init__(self, room):
+        super().__init__(convert_charrefs=True)
+        self.found, self.room = {}, room
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img" and len(self.found) < self.room:
+            given = dict(attrs)
+            if given.get("src"):
+                self.found.setdefault(given["src"], given.get("alt") or "")
+
+
+def photos(shown: str, room: int) -> list[dict]:
+    """At most `room` different photos in HTML that already went through sanitize()."""
+    if room <= 0 or "<img" not in shown:
+        return []
+    parser = _Photos(room)
+    parser.feed(shown)
+    return [{"src": src, "alt": alt} for src, alt in parser.found.items()]
+
+
+def photo_addresses(html: str) -> set[str]:
+    """Addresses of all photos, written the way sanitize() writes them."""
+    return {_attribute("img", "src", photo["src"]) for photo in photos(html, 10_000)}
+
+
 def text_length(text: str) -> int:
     return len(text.replace(IMAGE_MARK, "").strip())
 

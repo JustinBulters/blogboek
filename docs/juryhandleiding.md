@@ -5,11 +5,16 @@
 1. Log in en kies bovenaan **Dag 1** of **Dag 2**.
 2. Heeft een koppel zich gemeld? Vul het koppelnummer in en klik op **Lees blog**. Het adres mag leeg blijven als het koppel het vaste adres gebruikt. Na ongeveer een halve minuut staat het blog klaar.
 3. Klik op **Beoordeel het volgende blog**. Het blog is nu van jou, anderen kunnen er niet in werken.
-4. Lees links het blog. Vink rechts aan wat erin staat. De punten volgen vanzelf.
-5. Geef zelf punten voor **Opmaak en creativiteit**, en voor schetsen en opdrachten als die er staan.
+4. Kijk links naar de **Infocheck**. Die laat zien wat er in het blog staat en wat ontbreekt.
+   - **Compleet**: alles is gevonden. Je hoeft het blog niet te lezen.
+   - **Mist ...**: geef de tekst onder **Tekst voor het koppel** door. Heeft het koppel het blog aangevuld? Klik dan op **Lees het blog opnieuw**.
+   - **Zelf kijken**: de AI is niet zeker. Kijk naar de onderdelen die erbij staan en verbeter rechts de vinkjes.
+5. Bekijk de foto's. Geef punten voor **Opmaak en creativiteit**, en voor schetsen en opdrachten als die er staan.
 6. Klik op **Bevestig en ga door**. Pas dan telt de score.
 
 Ben je nog niet klaar? Klik op **Bewaar**. Kun je niet verder? Klik op **Geef dit koppel vrij voor een ander**.
+
+Wil je het blog toch lezen? Klik op **Toon het hele blog**. Staat de AI uit, dan is er geen Infocheck: lees dan het blog en vink rechts aan wat erin staat.
 
 Sneller met het toetsenbord: `K` springt in het overzicht naar het koppelnummer, `Ctrl + S` bewaart, `Ctrl + Enter` bevestigt en opent het volgende blog.
 
@@ -32,7 +37,7 @@ Wees mild over spelling en taal. Kort mag: één duidelijke zin over een onderde
 
 Paars is een voorstel van de AI, geen score. De AI leest elk blog twee keer. Ingevuld is alleen wat beide keren gevonden is. Staat er **AI oneens**, kijk dan zelf. Onder **Onderbouwing van de AI** zie je citaten: klik erop en je springt naar die plek in het blog.
 
-De AI ziet geen foto's. Staat iets alleen op een foto, vink het dan zelf aan. Wijk je af van het voorstel, geef dan een korte reden.
+De AI ziet geen foto's, dus ook geen schetsen. Bekijk die altijd zelf. Staat iets alleen op een foto, vink het dan zelf aan. Wijk je af van het voorstel, geef dan een korte reden.
 
 ## Meldingen in het overzicht
 

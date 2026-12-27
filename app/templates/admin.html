@@ -39,7 +39,8 @@
   {% if model_error %}<p class="notice fout" role="alert">Niet bewaard. {{ model_error }}</p>{% endif %}
   <form method="post" action="/admin/model" class="stack wide">{{ token() }}
     <label>Prompt voor de AI <textarea name="prompt" rows="14" spellcheck="false">{{ prompt }}</textarea></label>
-    <label>Scoringsmodel (YAML): criteria, posten, aantal schetsen en opdrachten <textarea name="model_yaml" rows="26" spellcheck="false" class="code">{{ model_yaml }}</textarea></label>
+    <label>Scoringsmodel (YAML): criteria, posten, schetsen en opdrachten <textarea name="model_yaml" rows="26" spellcheck="false" class="code">{{ model_yaml }}</textarea></label>
+    <p class="meta">Schetsen en opdrachten vul je per dag in, met namen, een aantal of <code>geen</code>. Bijvoorbeeld <code>standaard: {1: [Kerktoren, Brug], 2: geen}</code>. Een 0 betekent: nog niet ingevuld. Doe dit voordat de AI begint, want na een wijziging moet de AI alles opnieuw lezen.</p>
     <label>Wat heb je gewijzigd? <input name="note" maxlength="200"></label>
     <button class="primary">Bewaar als nieuwe versie</button>
   </form>
@@ -50,8 +51,10 @@
   <form method="post" action="/admin/instellingen" class="inline">{{ token() }}
     <label>Overzicht opent met <select name="actieve_dag">{% for d in (1, 2) %}<option value="{{ d }}" {{ 'selected' if d == active_day }}>dag {{ d }}</option>{% endfor %}</select></label>
     {% for d in (1, 2) %}<label>Beoordelen klaar op dag {{ d }} <input type="datetime-local" name="klok_{{ d }}" value="{{ clocks[d] }}"></label>{% endfor %}
+    {% for d in (1, 2) %}<label>Blog inleveren tot, dag {{ d }} <input type="datetime-local" name="sluit_{{ d }}" value="{{ closings[d] }}"></label>{% endfor %}
     <button>Bewaar instellingen</button>
   </form>
+  <p class="meta">De Infocheck meldt berichten die na de inlevertijd zijn geplaatst of gewijzigd. Laat je dag 1 leeg, dan geldt de start van dag 2.</p>
   <p class="meta">De app ziet jou op adres {{ seen_as }}{% if seen_as != peer %}, via de proxy {{ peer }}{% endif %}. Zie je hier niet je eigen adres, controleer dan TRUSTED_PROXIES in .env.</p>
 </section>
 

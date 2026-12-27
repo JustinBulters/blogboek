@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import ai, backup, db, jobs, judging, scoring, security, snapshots, textutil, verdict
+from . import ai, backup, db, infocheck, jobs, judging, scoring, security, snapshots, textutil, verdict
 from .judging import JudgeError
 from .settings import settings
 
@@ -38,6 +38,14 @@ class LoginNeeded(Exception):
 
 class Forbidden(Exception):
     """Dutch message."""
+
+
+class NotFound(Exception):
+    """Dutch message, and a hint about what to do next."""
+
+    def __init__(self, message, hint=""):
+        super().__init__(message)
+        self.hint = hint
 
 
 # ---------------------------------------------------------------- access
@@ -108,11 +116,11 @@ def page(request, name, status=200, **values):
     return HTMLResponse(_env.get_template(name).render(**values), status)
 
 
-def error_page(request, status, message):
+def error_page(request, status, message, hint=""):
     if request.headers.get("accept", "").startswith("application/json"):
         return JSONResponse({"message": message}, status)
     try:
-        return page(request, "fout.html", status, message=message)
+        return page(request, "fout.html", status, message=message, code=status, hint=hint)
     except Exception:
         return HTMLResponse(f"<p>{message}</p>", status)
 
@@ -194,18 +202,20 @@ def password(request: Request, found=Depends(own_password), data=Depends(form)):
 
 # ---------------------------------------------------------------- overview
 
-FILTERS = {"": "Alle", "todo": "Nog te doen", "twijfel": "Twijfel", "verschil": "Verschil", "onleesbaar": "Niet leesbaar", "mijn": "Van mij"}
+FILTERS = {"": "Alle", "todo": "Nog te doen", "compleet": "Compleet", "mist": "Mist iets", "kijken": "Zelf kijken", "twijfel": "Twijfel", "verschil": "Verschil", "onleesbaar": "Niet leesbaar", "mijn": "Van mij"}
 
 
 def _table(found, day, chosen, category):
-    everything = judging.overview(day)
-    keep = {"": lambda p: True, "todo": lambda p: p["status"] != "bevestigd", "mijn": lambda p: p["claimed_by"] == found["id"]}
+    everything = infocheck.add(judging.overview(day), day)
+    keep = {"": lambda p: True, "todo": lambda p: p["status"] != "bevestigd", "mijn": lambda p: p["claimed_by"] == found["id"],
+            **{key: lambda p, k=key: bool(p["info"]) and p["info"]["result"] == k for key in ("compleet", "mist", "kijken")}}
     test = keep.get(chosen, lambda p: chosen in p["flags"])
     shown = [p for p in everything if test(p) and category in ("", p["category"])]
     counts = {key: sum(1 for p in everything if (keep.get(key) or (lambda q, k=key: k in q["flags"]))(p)) for key in FILTERS}
     return {"pairs": shown, "counts": counts, "day": day, "chosen": chosen, "category": category, "filters": FILTERS,
             "done": counts[""] - counts["todo"], "all": counts[""], "ready": sum(p["status"] == "open" for p in everything),
-            "categories": scoring.active().categories, "ai_on": ai.is_on(), "ai_message": db.get_setting("ai_melding")}
+            "categories": scoring.active().categories, "ai_on": ai.is_on(), "ai_message": db.get_setting("ai_melding"),
+            "not_listed": infocheck.not_listed(day)}
 
 
 @router.get("/")
@@ -302,15 +312,28 @@ def reopen(number: int, day: int = Depends(day_number), found=Depends(user), dat
     return RedirectResponse(f"/beoordelen/{number}/{day}", 303)
 
 
+MAX_PHOTOS = 150  # in the strip on the judging page; the blog itself shows all of them
+
+
 @router.get("/beoordelen/{number}/{day}")
 def judge_page(request: Request, number: int, day: int = Depends(day_number), found=Depends(user)):
     judging.pair_by_number(number)
     model = scoring.active()
-    p = next(row for row in judging.overview(day) if row["number"] == number)
+    [p] = infocheck.add([row for row in judging.overview(day) if row["number"] == number], day)
     posts = model.posts(day, p["category"])
     snapshot = db.row("SELECT * FROM snapshots WHERE id=?", p["snapshot_id"]) if p["snapshot_id"] else None
     content = db.rows("SELECT * FROM snapshot_posts WHERE snapshot_id=? ORDER BY ord", p["snapshot_id"]) if snapshot else []
     content = [{**post, "shown": shown, "media": media} for post, (shown, media) in zip(content, textutil.for_display([c["html"] for c in content]))]
+    photos, room, added = [], MAX_PHOTOS, snapshots.photos_added(snapshot) if snapshot else {}
+    for post in content:
+        shots, note = textutil.photos(post["shown"], room), ""
+        if post["state"] == "same":  # a photo can be added to a post of day 1 without any new text
+            shots, note = [shot for shot in shots if shot["src"] in added.get(post["ext_id"], ())], "nieuw in een ouder bericht"
+        elif post["state"] == "changed":
+            note = "ouder bericht, ook met foto's van dag 1"
+        room -= len(shots)
+        if shots:
+            photos.append({"title": post["title"], "note": note, "photos": shots})
     fields = []
     for c in model.criteria(day):
         saved, proposal = p["saved"].get(c["id"]), p["proposal"].get(c["id"])
@@ -324,7 +347,7 @@ def judge_page(request: Request, number: int, day: int = Depends(day_number), fo
     mine = p["claimed_by"] == found["id"] and not p["confirmed_at"]
     suspicious = [json.loads(r["result"]).get("_suspicious") for r in p["runs"]]
     return page(request, "beoordelen.html", p=p, day=day, posts=posts, snapshot=snapshot, content=content, fields=fields, mine=mine, model=model,
-                suspicious=[s for s in suspicious if s], verdict=verdict.verdict(p), deadline=deadline(day),
+                suspicious=[s for s in suspicious if s], verdict=verdict.verdict(p), deadline=deadline(day), photos=photos, more_photos=room <= 0,
                 may_reopen=bool(p["confirmed_at"]) and (found["role"] in security.ADMINS or p["confirmed_by"] == found["username"]))
 
 
@@ -372,7 +395,7 @@ def show_pdf(snapshot_id: int, found=Depends(user)):
     name = db.value("SELECT file FROM snapshots WHERE id=? AND source='pdf'", snapshot_id)
     path = settings.uploads_dir / Path(name).name if name else None
     if path is None or not path.is_file():
-        raise Forbidden("Deze PDF bestaat niet meer.")
+        raise NotFound("Deze PDF bestaat niet meer.", "Open het koppel opnieuw vanaf het overzicht. Daar zie je wat er nu bewaard is.")
     return FileResponse(path, media_type="application/pdf", content_disposition_type="inline", filename=f"blog-{snapshot_id}.pdf",
                         headers={"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; object-src 'self'; frame-ancestors 'none'"})
 
@@ -418,6 +441,7 @@ def _admin(request, status=200, **values):
         "has_key": bool(settings.api_key), "ai_model": settings.model_label, "backups": backup.listing(),
         "waiting": db.row("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running')")["n"],
         "active_day": _day(), "clocks": {d: db.get_setting(f"klok_{d}", "2026-12-29T16:00" if d == 2 else "") for d in scoring.DAYS},
+        "closings": {d: infocheck.closing_setting(d) for d in scoring.DAYS},
         "seen_as": _address(request), "peer": request.client.host if request.client else "",
         "restore_ready": any(settings.restore_dir.glob("*.zip")), "categories": scoring.active().categories,
         "log": db.rows("SELECT * FROM audit ORDER BY id DESC LIMIT 25"), **values})
@@ -536,6 +560,11 @@ def save_settings(found=Depends(admin), data=Depends(admin_form)):
         if value and snapshots._local(value) is None:
             return back(found, "/admin#instellingen", "De eindtijd klopt niet.", "fout")
         db.set_setting(f"klok_{day}", value)
+        until = data.get(f"sluit_{day}")
+        if until is not None:  # a page from before this setting existed does not send it
+            if until and snapshots._local(str(until)) is None:
+                return back(found, "/admin#instellingen", "De sluitingstijd klopt niet.", "fout")
+            db.set_setting(f"sluit_{day}", until)
     return back(found, "/admin#instellingen", "De instellingen zijn opgeslagen.")
 
 
@@ -576,7 +605,7 @@ def make_backup(found=Depends(admin), data=Depends(admin_form)):
 @router.get("/admin/backup/{name}")
 def download_backup(name: str, found=Depends(admin)):
     if name not in {b["name"] for b in backup.listing()}:
-        raise Forbidden("Deze back-up bestaat niet.")
+        raise NotFound("Deze back-up bestaat niet.", "Bij Beheer staan de back-ups die er wel zijn.")
     db.audit(found["username"], "back-up gedownload", field=name)
     return FileResponse(settings.backups_dir / name, media_type="application/zip", filename=name)
 

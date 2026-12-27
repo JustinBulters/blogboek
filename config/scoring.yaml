@@ -25,14 +25,24 @@ dag2_vanaf: "2026-12-29T06:00"
 verschil_drempel: 3
 
 # Posts per day. "Every post" is counted against this list.
+# These are examples. Enter the real list in the app, under Beheer: this repository is public.
+# The letters behind a number say which categories come there, with the letters from "categorieen":
+# 1JSV is for everyone, 2JS not for veteranen, 4V only for veteranen. Without letters it is for everyone.
+# On the screen and for the AI it is Post 1, Post 2 and Post 4. A name such as "Post Molen" is possible too.
 posten:
   1: [Post 1, Post 2, Post 3, Post 4]
   2: [Post 1, Post 2, Post 3, Post 4]
-# Optional, only for categories that differ, for example:
+# Optional: an own list for one category. It replaces the list above, whatever the letters say:
 # posten_per_categorie:
-#   veteranen: {1: [Post 1, Post 2, Post 3]}
+#   veteranen: {1: [1, 2, 3]}
 
-# Judge-only items on top of the blog points, 0 to 10 points each: number per day.
+# Sketches and assignments from the route booklet, per day. Judges give 0 to 10 points for each,
+# on top of the blog points. The Infocheck looks whether each one is in the blog. Fill in:
+#   a list of names   {1: [Kerktoren, Brug over de beek], 2: [Molen]}   (best: the AI can look for the name)
+#   or a number       {1: 3, 2: 2}
+#   or geen           {1: 3, 2: geen}   there are none on that day
+# 0 means: not filled in yet. The Infocheck then never says "Compleet".
+# Only for a category that differs, add a line below standaard:   veteranen: {1: [Kerktoren]}
 schetsen:
   standaard: {1: 0, 2: 0}
 opdrachten:
@@ -43,6 +53,7 @@ opdrachten:
 #        niveaus     one level is chosen
 #        vrij        the judge gives points directly
 # artikel11: true    this part counts for the verdict on article 11
+# naam, mist         optional texts for the Infocheck: the name of a part, and how to tell a pair that it is missing
 criteria:
   - id: introductie
     artikel11: true
@@ -51,9 +62,9 @@ criteria:
     beoordelaar: ai
     max: {1: 5}
     onderdelen:
-      - {id: wie, tekst: "Vertelt wie ze zijn", punten: 2}
-      - {id: groep, tekst: "Noemt de scoutinggroep", punten: 1}
-      - {id: rol, tekst: "Vertelt wat ze bij scouting doen", punten: 2}
+      - {id: wie, tekst: "Vertelt wie ze zijn", punten: 2, naam: "Wie zijn ze", mist: "wie jullie zijn"}
+      - {id: groep, tekst: "Noemt de scoutinggroep", punten: 1, naam: "Scoutinggroep", mist: "van welke scoutinggroep jullie zijn"}
+      - {id: rol, tekst: "Vertelt wat ze bij scouting doen", punten: 2, naam: "Wat doen ze bij scouting", mist: "wat jullie bij scouting doen"}
 
   - id: verslag
     artikel11: true
@@ -62,9 +73,9 @@ criteria:
     beoordelaar: ai
     max: {1: 10, 2: 8}
     onderdelen:
-      - {id: route, kort: Route, tekst: "Vertelt over de route naar deze post"}
-      - {id: post, kort: Post, tekst: "Vertelt over de post zelf"}
-      - {id: activiteit, kort: Activiteit, tekst: "Vertelt wat ze op de post hebben gedaan"}
+      - {id: route, kort: Route, tekst: "Vertelt over de route naar deze post", mist: "de route naar {post}"}
+      - {id: post, kort: Post, tekst: "Vertelt over de post zelf", mist: "iets over {post} zelf"}
+      - {id: activiteit, kort: Activiteit, tekst: "Vertelt wat ze op de post hebben gedaan", mist: "wat jullie bij {post} hebben gedaan"}
 
   - id: chronologisch
     naam: Chronologische volgorde

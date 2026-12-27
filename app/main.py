@@ -97,12 +97,17 @@ async def login_needed(request: Request, exc):
 
 @app.exception_handler(404)
 async def not_found(request: Request, exc):
-    return web.error_page(request, 404, "Deze pagina bestaat niet.")
+    return web.error_page(request, 404, "Deze pagina bestaat niet.", "Controleer het adres op typfouten, of ga terug en zoek vanaf daar verder.")
 
 
 @app.exception_handler(judging.UnknownPair)
 async def unknown_pair(request: Request, exc):
-    return web.error_page(request, 404, str(exc))
+    return web.error_page(request, 404, str(exc), "Controleer het nummer. Is het koppel nieuw? Vul het nummer dan in op het overzicht.")
+
+
+@app.exception_handler(web.NotFound)
+async def gone(request: Request, exc):
+    return web.error_page(request, 404, str(exc), exc.hint)
 
 
 @app.exception_handler(web.Forbidden)
