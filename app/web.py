@@ -490,7 +490,7 @@ def snapshot_all(found=Depends(admin), data=Depends(admin_form)):
 def switch_ai(found=Depends(admin), data=Depends(admin_form)):
     wanted = data.get("aan") == "1"
     if wanted and not (settings.practice or settings.api_key):
-        return back(found, "/admin#ai", "Vul eerst ANTHROPIC_API_KEY_SONNET in het bestand .env in en herstart de container.", "fout")
+        return back(found, "/admin#ai", "Vul eerst ANTHROPIC_API_KEY_SONNET in het bestand .env in. Kies daarna in Container Manager Stop, Build en Start; alleen herstarten leest .env niet opnieuw.", "fout")
     db.set_setting("ai_aan", "1" if wanted else "0")
     db.set_setting("ai_melding", "")
     db.audit(found["username"], "AI-beoordeling", new="aan" if wanted else "uit")
