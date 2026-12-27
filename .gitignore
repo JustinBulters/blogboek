@@ -16,6 +16,8 @@ uploads/
 *.key
 *.pem
 deploy/*.local.*
+# Personal notes for Claude Code, with real addresses.
+CLAUDE.local.md
 
 __pycache__/
 *.pyc
