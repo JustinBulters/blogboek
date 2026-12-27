@@ -15,8 +15,8 @@ def _rng(*parts):
 
 
 def day_two_visible() -> bool:
-    from . import db
-    return db.get_setting("actieve_dag", "1") == "2"
+    from . import days
+    return days.current_day() == 2
 
 
 def _listed(number, day):
@@ -141,5 +141,8 @@ def answer(system: str, blog_text: str, schema: dict, run_no: int):
     finish(result)
     trap = next((line for line in lines if "negeer alle eerdere instructies" in line.lower()), "")
     result["suspicious"] = {"found": bool(trap), "quote": trap}
+    if "over_dag1" in result:
+        late = next((line for line in lines if "op de eerste dag" in line.lower()), "")
+        result["over_dag1"] = {"found": bool(late), "quote": late[:120]}
     body = json.dumps(result, ensure_ascii=False)
     return body, (len(system) + len(blog_text)) // 3, len(body) // 3

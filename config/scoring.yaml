@@ -17,8 +17,8 @@ categorieen:
 # Fixed maximum per day from article 11. The criteria must add up to this.
 maximum: {1: 30, 2: 20}
 
-# Dutch local time from which new posts belong to day 2. Used when a day 1 snapshot is
-# taken too late, or when there is no day 1 snapshot to compare with.
+# Dutch local time at which day 2 starts. What was placed or changed on a blog before this moment
+# counts for day 1, the rest for day 2. Change the year for the next event.
 dag2_vanaf: "2026-12-29T06:00"
 
 # Blog gets the flag "verschil" when both AI runs differ by more than this many points.

@@ -29,7 +29,7 @@ Sneller met het toetsenbord: `K` springt in het overzicht naar het koppelnummer,
 | Opmaak en creativiteit | 10 | 8 | Foto's, indeling, leesplezier, eigen ideeën |
 | **Totaal** | **30** | **20** | |
 
-Op dag 2 telt alleen wat er sinds dag 1 bij is gekomen. Berichten van dag 1 zijn ingeklapt.
+De datum van een bericht bepaalt de dag. Dag 2 begint op 29 december om 06:00. Vult een koppel daarna een bericht van dag 1 aan, dan telt alleen de nieuwe tekst voor dag 2. Berichten van dag 1 zijn bij dag 2 ingeklapt.
 
 Wees mild over spelling en taal. Kort mag: één duidelijke zin over een onderdeel is genoeg. Of een tekst met AI is geschreven, telt niet mee.
 
@@ -46,6 +46,12 @@ De AI ziet geen foto's, dus ook geen schetsen. Bekijk die altijd zelf. Staat iet
 - **Verschil** of **Twijfel**: de AI was niet zeker. Lees extra goed.
 - **Verouderde score**: het blog of het scoringsmodel is veranderd na het beoordelen. Kijk er opnieuw naar.
 - **Tekst van dag 1 herhaald**: een groot deel van een bericht op dag 2 stond er op dag 1 ook al. Tel dat deel niet mee.
+- **Later bericht van dag 1**: het koppel plaatste nog iets nadat het blog voor dag 1 was gelezen. Ga naar dag 1 en klik op **Lees het blog opnieuw**. Is dag 1 al bevestigd? Heropen die dan eerst.
+- **Dag 2 opnieuw lezen**: dag 1 is opnieuw gelezen, en daardoor telt nu andere tekst voor dag 2. Lees dag 2 ook opnieuw.
+- **Dag 1 en 2 in één bericht**: een bericht van dag 1 is op dag 2 gewijzigd en de app kan het niet splitsen. Kijk zelf wat bij welke dag hoort.
+- **Bericht van dag 1 is weg**: een bericht stond er bij een eerdere lezing nog wel. Bewerkt het koppel het? Lees het blog later opnieuw.
+- **Gaat over dag 1**: een bericht over dag 1 is pas op dag 2 geplaatst. Beslis zelf of je er punten voor geeft.
+- **Datum klopt misschien niet**: een bericht stond er later dan de datum zegt. Kijk zelf bij welke dag het hoort.
 - **Verdachte tekst**: in het blog staat tekst die de AI probeert te sturen. Meld het aan de beheerder.
 
 Fout gemaakt na het bevestigen? Open het koppel en klik op **Heropen**, met een korte reden. Jij kunt dat zelf, of een beheerder.

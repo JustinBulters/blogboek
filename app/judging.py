@@ -3,13 +3,15 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from . import db, scoring, security
+from . import days, db, scoring, security
 from .settings import settings
 
 FLAGS = {
     "onleesbaar": "Niet leesbaar", "twijfel": "Twijfel", "verschil": "Verschil", "citaat": "Citaat niet gevonden",
     "instructie": "Verdachte tekst", "verouderd": "Verouderde score", "adres": "Adres wijkt af", "ai_mislukt": "AI mislukt",
-    "geen_dag1": "Geen dag 1 om mee te vergelijken", "dag1_laat": "Dag 1 te laat opgenomen",
+    "geen_dag1": "Geen dag 1 om mee te vergelijken",
+    "dag1_gemist": "Later bericht van dag 1", "dag2_opnieuw": "Dag 2 opnieuw lezen", "gemengd": "Dag 1 en 2 in één bericht", "weg": "Bericht van dag 1 is weg",
+    "datum": "Datum klopt misschien niet", "over_dag1": "Gaat over dag 1",
     "weinig_tekst": "Weinig tekst", "kopie_dag1": "Tekst van dag 1 herhaald",
 }
 STATUS = {
@@ -118,10 +120,11 @@ def overview(day: int) -> list[dict]:
     counts: dict = {}
     for p in pairs:
         counts[p["url"]] = counts.get(p["url"], 0) + 1
-    return [_summary(day, model, p, runs.get(p["snapshot_id"], {}), scores.get(p["id"], {}), counts) for p in pairs]
+    issues = days.issues()
+    return [_summary(day, model, p, runs.get(p["snapshot_id"], {}), scores.get(p["id"], {}), counts, issues.get(p["id"], days.NOTHING)) for p in pairs]
 
 
-def _summary(day, model, p, runs, saved, counts):
+def _summary(day, model, p, runs, saved, counts, issues):
     done = [r for r in runs.values() if r["status"] == "done"]
     busy = any(r["status"] in ("queued", "running") for r in runs.values())
     flags = set(json.loads(p["warnings"] or "[]"))
@@ -135,6 +138,9 @@ def _summary(day, model, p, runs, saved, counts):
         flags.add("onleesbaar")
     if _wrong_address(model, p, counts):
         flags.add("adres")
+    # On both days: often day 1 has to be read again, and day 2 shows why.
+    flags |= {flag for flag, key in (("dag1_gemist", "missed"), ("datum", "odd"), ("gemengd", "mixed")) if issues[key]}
+    flags |= {"weg"} if day == 1 and issues["gone"] else {"dag2_opnieuw"} if day == 2 and issues["redo"] else set()
     criteria, items = model.criteria(day), model.items(day, p["category"])
     keys = [c["id"] for c in criteria] + [i["id"] for i in items]
     live = {k: s for k, s in saved.items() if k in keys}
@@ -168,7 +174,7 @@ def _summary(day, model, p, runs, saved, counts):
         "complete": all(v is not None for v in blog), "max": model.maximum(day),
         "item_points": {g: sum(values[i["id"]] or 0 for i in items if i["groep"] == g) for g in ("schetsen", "opdrachten")},
         "item_max": {g: sum(i["max"] for i in items if i["groep"] == g) for g in ("schetsen", "opdrachten")},
-        "runs": done, "proposal": proposal,
+        "runs": done, "proposal": proposal, "issues": issues,
     }
 
 

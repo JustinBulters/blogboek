@@ -5,6 +5,7 @@ import pytest
 
 from app import ai, db, infocheck, jobs, judging, scoring, snapshots
 from app.readers import Blog, Post
+from app.textutil import IMAGE_MARK
 from conftest import enter_posts, full_scores, make_pair, payload, work
 
 ROUTE = "".join(f"<p>De route naar post {n} ging door het bos.</p><p>Bij post {n} stond een tent.</p><p>Op post {n} moesten we een quiz doen.</p>" for n in range(1, 5))
@@ -575,7 +576,7 @@ def test_closing_time_on_day_two(monkeypatch, placed, updated, taken, state):
 
 def test_closing_time_can_be_changed_or_switched_off(browser):
     admin = browser("admin")
-    form = {"actieve_dag": "1", "klok_1": "", "klok_2": "2026-12-29T16:00"}
+    form = {"overzicht_dag": "1", "klok_1": "", "klok_2": "2026-12-29T16:00"}
     admin.submit("/admin/instellingen", **form)
     assert infocheck.closing_setting(2) == "2026-12-29T15:30"
     admin.submit("/admin/instellingen", **form, sluit_1="2026-12-28T22:00", sluit_2="")
@@ -634,4 +635,4 @@ def test_the_ai_gets_the_names_but_no_photos():
     system, user, schema, evidence = ai.build(snapshot, scoring.active(), "junioren")
     assert "- schets_1: Schets Kerktoren" in system and "- opdracht_1: Opdracht Morse" in system
     assert "kerk.jpg" not in system + user and [e["images"] for e in evidence] == [0, 0, 1, 0]
-    assert snapshots.IMAGE_MARK in user and set(schema["properties"]["infocheck"]["properties"]["opdracht_1"]["properties"]) == {"present", "quote", "own_post"}
+    assert IMAGE_MARK in user and set(schema["properties"]["infocheck"]["properties"]["opdracht_1"]["properties"]) == {"present", "quote", "own_post"}

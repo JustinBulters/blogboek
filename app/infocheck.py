@@ -9,15 +9,23 @@ from datetime import datetime
 
 from . import ai, db, scoring
 from .judging import FLAGS, own, ticks
-from .snapshots import AMSTERDAM, _local
+from .days import day2_start
+from .days import local as _local
 
 YES, NO, LOOK, PHOTO = "ja", "nee", "kijken", "foto"  # PHOTO: found in the text, the photo itself needs a glance
 CLOSING = {1: "", 2: "2026-12-29T15:30"}              # article 11 names a closing time for day 2 only
+FORM = "%d-%m om %H:%M"
 LOOK_AT = {
     "adres": "Het adres hoort misschien bij een ander koppel.",
     "instructie": "In het blog staat tekst die de AI probeert te sturen.",
     "kopie_dag1": "Een groot deel van een bericht stond er op dag 1 ook al. Dat telt niet mee.",
     "geen_dag1": "Er is geen momentopname van dag 1 om mee te vergelijken.",
+    "dag1_gemist": "Er is tekst van dag 1 die nog niemand heeft beoordeeld. De uitleg staat bovenaan de pagina.",
+    "dag2_opnieuw": "Dag 1 is opnieuw gelezen. Daardoor telt nu andere tekst voor dag 2. Lees het blog van dag 2 opnieuw.",
+    "gemengd": "Een bericht van dag 1 is op dag 2 nog gewijzigd. De uitleg staat bovenaan de pagina.",
+    "weg": "Een bericht van dag 1 stond er bij een eerdere lezing nog wel. De uitleg staat bovenaan de pagina.",
+    "datum": "Een bericht stond er later dan de datum zegt. De uitleg staat bovenaan de pagina.",
+    "over_dag1": "Er is na de start van dag 2 nog iets over dag 1 geplaatst. De uitleg staat bovenaan de pagina.",
 }
 
 
@@ -27,7 +35,7 @@ def closing_setting(day) -> str:
 
 def closing(day, model) -> datetime | None:
     """Last moment to hand in. Day 1 has no fixed time, so there it is the start of day 2."""
-    return _local(closing_setting(day)) or (model.day2_from.replace(tzinfo=AMSTERDAM) if day == 1 else None)
+    return _local(closing_setting(day)) or (day2_start(model) if day == 1 else None)
 
 
 def not_listed(day, model=None) -> list[str]:
@@ -50,6 +58,56 @@ def add(pairs: list[dict], day: int) -> list[dict]:
     return pairs
 
 
+def notes(p) -> list[dict]:
+    """Explanation of the flags about days, for the top of the judging page: which posts it is about and what to do."""
+    day, issues, found = p["day"], p["issues"], []
+    odd = {post["ext_id"] for post in issues["odd"]}
+    here = "Heropen de beoordeling en lees het blog dan opnieuw." if p["confirmed_at"] else "Lees het blog opnieuw."
+    again = here if day == 1 else "Lees het blog van dag 1 opnieuw."
+
+    def tell(text, quote="", other=False):
+        found.append({"text": text, "quote": quote, "other": other})
+
+    if day == 2 and issues["redo"]:
+        tell(f"Dag 1 is opnieuw gelezen. Daardoor telt nu andere tekst voor dag 2 dan hieronder staat. {here}")
+    missed = [post for post in issues["missed"] if post["ext_id"] not in odd]
+    if missed:
+        mixed = [post for post in missed if post["mixed"]]
+        tell(f"Nadat het blog voor dag 1 was gelezen, kwam er nog tekst van dag 1 bij: {_titles(missed, lambda post: 'aangevuld op ' if post['extended'] else 'geplaatst op ')}. "
+             f"Nog niemand heeft dat beoordeeld. {'Het telt voor dag 1 en niet voor dag 2. ' if day == 2 else ''}{again}"
+             + (f" Op dag 2 is nog gewijzigd: {_titles(mixed)}. Daar kan dus ook tekst van dag 2 in staan." if mixed else ""), other=day == 2)
+    if day == 1 and issues["gone"]:
+        tell(f"Bij een eerdere lezing stond dit nog op het blog, maar bij de laatste lezing voor dag 1 niet meer: {_titles(issues['gone'])}. De app telt het niet mee. "
+             f"Een koppel dat een bericht bewerkt, kan het tijdelijk hebben weggehaald. Staat het er weer? {here}")
+    for judged in (False, True):
+        posts = [post for post in issues["odd"] if post["judged"] == judged]
+        if posts:
+            tell(f"De datum klopt misschien niet: {_titles(posts, lambda post: '')}. De app las het blog daarna nog, en toen stond dit er niet op. "
+                 "Misschien was het eerst een concept, of heeft het koppel de datum gewijzigd. Kijk zelf bij welke dag het hoort. "
+                 + ("De app telt het voor dag 1." if judged else f"De app telt het voor dag 1, maar nog niemand heeft het daar beoordeeld. Hoort het bij dag 1? {again}"), other=day == 2)
+    if issues["mixed"]:
+        tell(f"Van dag 1, maar op dag 2 nog gewijzigd: {_titles(issues['mixed'], lambda post: '')}. De app heeft geen eerdere versie en telt alles voor dag 1. "
+             "Er kan dus ook tekst van dag 2 in staan. Kijk zelf wat bij welke dag hoort.", other=day == 2)
+    late = {told["title"]: told for told in (json.loads(run["result"]).get("_dag1") for run in reversed(p["runs"])) if told}
+    for title, told in late.items():
+        what = ("een deel van de PDF over dag 1" if p["source"] == "pdf" else "een deel van de nieuwe tekst over dag 1" if title is None else
+                f"de nieuwe tekst in {_title(told)} over dag 1, maar die is pas na de start van dag 2 toegevoegd" if told.get("changed") else
+                f"{_title(told)} over dag 1, maar dat is pas na de start van dag 2 geplaatst")
+        tell(f"Volgens de AI gaat {what}. De AI telt dat niet mee. Beslis zelf of je er punten voor geeft.", quote=told["quote"])
+    return found
+
+
+def _title(post) -> str:
+    title = post["title"].strip()
+    return f"\u201c{title[:60]}{'...' if len(title) > 60 else ''}\u201d" if title else "een bericht zonder titel"
+
+
+def _titles(posts, what=None) -> str:
+    """The first posts by name. `what` gives the words before the time, and without it there is no time."""
+    names = [_title(post) + (f" ({what(post)}{post['moment'].strftime(FORM)})" if what else "") for post in posts[:5]]
+    return _list([*names, f"nog {len(posts) - 5}"] if len(posts) > 5 else names)
+
+
 def _current(p, model) -> dict:
     """Saved scores about this version of the blog and the lists. Older ones say nothing about what is there now.
 
@@ -69,7 +127,8 @@ def check(p, model, posts, until, should_be_read=False) -> dict | None:
     photo_posts = {key for answer in answers for key in answer.get("_info", {}).get("photo_posts", [])}
     late = [post for post in posts if post["state"] != "same" or post["ext_id"] in photo_posts]
     posts = [post for post in posts if post["state"] != "same"]
-    others = _on_time(p, late, until) + [_row(FLAGS[flag], LOOK, text, firm=False) for flag, text in LOOK_AT.items() if flag in p["flags"]]
+    # A judge who already confirmed could not know about these two, so they stay open.
+    others = _on_time(p, late, until) + [_row(FLAGS[flag], LOOK, text, firm=(flag, day) in (("dag1_gemist", 1), ("dag2_opnieuw", 2))) for flag, text in LOOK_AT.items() if flag in p["flags"]]
     if not judged and not posts:
         first = _row("Blogboek", NO, "Het blog is nog leeg." if day == 1 else "Er staat niets nieuws op het blog sinds dag 1.", missing=[f"het blogboek van dag {day}"])
         return _result(p, [first, *others], model, "Blog is leeg" if day == 1 else "Niets nieuws")
@@ -296,7 +355,7 @@ def _sketches(items, p, answers, listed):
 def _on_time(p, posts, until):
     if until is None or not posts:
         return []
-    form = "%d-%m om %H:%M"
+    form = FORM
     taken, moments = _local(p["taken_at"]), []
     for post in posts:
         found = [m for m in (_local(post["published"]), _local(post["updated"])) if m]

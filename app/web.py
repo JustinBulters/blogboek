@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import ai, backup, db, infocheck, jobs, judging, scoring, security, snapshots, textutil, verdict
+from . import ai, backup, days, db, infocheck, jobs, judging, scoring, security, snapshots, textutil, verdict
 from .judging import JudgeError
 from .settings import settings
 
@@ -23,7 +23,7 @@ _env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"),
 
 
 def _moment(stamp, form="%d-%m %H:%M"):
-    moment = snapshots._local(stamp or "")
+    moment = days.local(stamp or "")
     return moment.strftime(form) if moment else ""
 
 
@@ -141,7 +141,7 @@ def _address(request):
 
 
 def _day(value=None) -> int:
-    return int(value) if str(value) in ("1", "2") else int(db.get_setting("actieve_dag", "1"))
+    return int(value) if str(value) in ("1", "2") else days.current_day()
 
 
 def _number(text) -> int | None:
@@ -151,7 +151,7 @@ def _number(text) -> int | None:
 
 def deadline(day):
     """End of judging for this day, as an ISO time with offset, or ''."""
-    moment = snapshots._local(db.get_setting(f"klok_{day}", "2026-12-29T16:00" if day == 2 else ""))
+    moment = days.local(db.get_setting(f"klok_{day}", "2026-12-29T16:00" if day == 2 else ""))
     return moment.isoformat() if moment else ""
 
 
@@ -324,7 +324,7 @@ def judge_page(request: Request, number: int, day: int = Depends(day_number), fo
     snapshot = db.row("SELECT * FROM snapshots WHERE id=?", p["snapshot_id"]) if p["snapshot_id"] else None
     content = db.rows("SELECT * FROM snapshot_posts WHERE snapshot_id=? ORDER BY ord", p["snapshot_id"]) if snapshot else []
     content = [{**post, "shown": shown, "media": media} for post, (shown, media) in zip(content, textutil.for_display([c["html"] for c in content]))]
-    photos, room, added = [], MAX_PHOTOS, snapshots.photos_added(snapshot) if snapshot else {}
+    photos, room, added = [], MAX_PHOTOS, days.photos_added(snapshot) if snapshot else {}
     for post in content:
         shots, note = textutil.photos(post["shown"], room), ""
         if post["state"] == "same":  # a photo can be added to a post of day 1 without any new text
@@ -347,7 +347,7 @@ def judge_page(request: Request, number: int, day: int = Depends(day_number), fo
     mine = p["claimed_by"] == found["id"] and not p["confirmed_at"]
     suspicious = [json.loads(r["result"]).get("_suspicious") for r in p["runs"]]
     return page(request, "beoordelen.html", p=p, day=day, posts=posts, snapshot=snapshot, content=content, fields=fields, mine=mine, model=model,
-                suspicious=[s for s in suspicious if s], verdict=verdict.verdict(p), deadline=deadline(day), photos=photos, more_photos=room <= 0,
+                suspicious=[s for s in suspicious if s], notes=infocheck.notes(p), missed=[post["ext_id"] for post in p["issues"]["missed"]], verdict=verdict.verdict(p), deadline=deadline(day), photos=photos, more_photos=room <= 0,
                 may_reopen=bool(p["confirmed_at"]) and (found["role"] in security.ADMINS or p["confirmed_by"] == found["username"]))
 
 
@@ -409,7 +409,7 @@ def results_page(request: Request, found=Depends(user)):
 
 @router.get("/uitslag.csv")
 def results_csv(found=Depends(user)):
-    stamp = datetime.now(snapshots.AMSTERDAM).strftime("%Y%m%d-%H%M")
+    stamp = datetime.now(days.AMSTERDAM).strftime("%Y%m%d-%H%M")
     return Response(verdict.export_csv(), media_type="text/csv; charset=utf-8",
                     headers={"content-disposition": f'attachment; filename="blogboek-uitslag-{stamp}.csv"'})
 
@@ -440,7 +440,7 @@ def _admin(request, status=200, **values):
         "usage": usage, "cost": ai.spent(), "budget": settings.budget_usd, "ai_on": ai.is_on(), "ai_message": db.get_setting("ai_melding"),
         "has_key": bool(settings.api_key), "ai_model": settings.model_label, "backups": backup.listing(),
         "waiting": db.row("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('queued','running')")["n"],
-        "active_day": _day(), "clocks": {d: db.get_setting(f"klok_{d}", "2026-12-29T16:00" if d == 2 else "") for d in scoring.DAYS},
+        "active_day": _day(), "opens_with": db.get_setting("overzicht_dag", "auto"), "day2_start": days.day2_start(), "clocks": {d: db.get_setting(f"klok_{d}", "2026-12-29T16:00" if d == 2 else "") for d in scoring.DAYS},
         "closings": {d: infocheck.closing_setting(d) for d in scoring.DAYS},
         "seen_as": _address(request), "peer": request.client.host if request.client else "",
         "restore_ready": any(settings.restore_dir.glob("*.zip")), "categories": scoring.active().categories,
@@ -554,15 +554,16 @@ def save_model(request: Request, found=Depends(admin), data=Depends(admin_form))
 
 @router.post("/admin/instellingen")
 def save_settings(found=Depends(admin), data=Depends(admin_form)):
-    db.set_setting("actieve_dag", _day(data.get("actieve_dag")))
+    chosen = str(data.get("overzicht_dag", ""))
+    db.set_setting("overzicht_dag", chosen if chosen in ("1", "2") else "auto")
     for day in scoring.DAYS:
         value = str(data.get(f"klok_{day}", ""))
-        if value and snapshots._local(value) is None:
+        if value and days.local(value) is None:
             return back(found, "/admin#instellingen", "De eindtijd klopt niet.", "fout")
         db.set_setting(f"klok_{day}", value)
         until = data.get(f"sluit_{day}")
         if until is not None:  # a page from before this setting existed does not send it
-            if until and snapshots._local(str(until)) is None:
+            if until and days.local(str(until)) is None:
                 return back(found, "/admin#instellingen", "De sluitingstijd klopt niet.", "fout")
             db.set_setting(f"sluit_{day}", until)
     return back(found, "/admin#instellingen", "De instellingen zijn opgeslagen.")

@@ -49,11 +49,12 @@
 
 <section id="instellingen"><h2>Dag en tijden</h2>
   <form method="post" action="/admin/instellingen" class="inline">{{ token() }}
-    <label>Overzicht opent met <select name="actieve_dag">{% for d in (1, 2) %}<option value="{{ d }}" {{ 'selected' if d == active_day }}>dag {{ d }}</option>{% endfor %}</select></label>
+    <label>Overzicht opent met <select name="overzicht_dag"><option value="auto">de dag van vandaag</option>{% for d in ('1', '2') %}<option value="{{ d }}" {{ 'selected' if d == opens_with }}>altijd dag {{ d }}</option>{% endfor %}</select></label>
     {% for d in (1, 2) %}<label>Beoordelen klaar op dag {{ d }} <input type="datetime-local" name="klok_{{ d }}" value="{{ clocks[d] }}"></label>{% endfor %}
     {% for d in (1, 2) %}<label>Blog inleveren tot, dag {{ d }} <input type="datetime-local" name="sluit_{{ d }}" value="{{ closings[d] }}"></label>{% endfor %}
     <button>Bewaar instellingen</button>
   </form>
+  <p class="meta">Dag 2 begint op {{ day2_start.strftime('%d-%m om %H:%M') }}. Wat daarvoor op een blog is geplaatst, telt voor dag 1. Wat erna komt, telt voor dag 2. Je wijzigt dit bij <code>dag2_vanaf</code> in het <a href="#model">scoringsmodel</a>. Lees daarna de blogs opnieuw.</p>
   <p class="meta">De Infocheck meldt berichten die na de inlevertijd zijn geplaatst of gewijzigd. Laat je dag 1 leeg, dan geldt de start van dag 2.</p>
   <p class="meta">De app ziet jou op adres {{ seen_as }}{% if seen_as != peer %}, via de proxy {{ peer }}{% endif %}. Zie je hier niet je eigen adres, controleer dan TRUSTED_PROXIES in .env.</p>
 </section>

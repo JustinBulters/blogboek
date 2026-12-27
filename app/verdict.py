@@ -5,7 +5,7 @@ import json
 
 from . import scoring
 from .judging import FLAGS, overview
-from .snapshots import _local
+from .days import local as _local
 
 ARTICLE = "artikel 11"
 

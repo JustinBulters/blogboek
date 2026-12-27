@@ -105,7 +105,7 @@ def test_rehearsal_with_90_blogs(monkeypatch):
     jobs.start()
     try:
         for day in (1, 2):
-            db.set_setting("actieve_dag", day)
+            db.set_setting("overzicht_dag", str(day))
             assert sum(jobs.add_snapshot(i, day, "test") for i in ids) == 90
             until = time.time() + 60
             while db.value("SELECT COUNT(*) FROM jobs WHERE status IN ('queued','running')") and time.time() < until:

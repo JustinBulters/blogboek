@@ -4,7 +4,7 @@ import secrets
 
 from . import db, practice, scoring
 from .settings import settings
-from .snapshots import photos_added
+from .days import local, photos_added
 from .textutil import IMAGE_MARK, count_media, mask, quote_found
 
 MAX_CHARS = 200_000
@@ -70,15 +70,18 @@ def build(snapshot, model, category):
     if items:
         lines += ["\ninfocheck: staan deze schetsen en opdrachten in het blog?", *(f"- {i['id']}: {i['naam']}" for i in items)]
     if day == 2:
-        lines += ["", "Je krijgt alleen wat er sinds dag 1 bij is gekomen. Een bericht dat duidelijk alleen over dag 1 gaat, telt niet mee."]
+        lines += ["", "Je krijgt alleen wat er sinds dag 1 bij is gekomen. Een bericht dat duidelijk alleen over dag 1 gaat, telt niet mee. "
+                  "Staat er zo'n bericht, zet dan over_dag1.found op true en citeer er een zin uit in over_dag1.quote. "
+                  "Een korte terugblik in een verslag van dag 2 is gewoon. Laat over_dag1.found dan op false."]
     added = photos_added(snapshot)
     evidence, blog = [], [f"<blog-{nonce}>"]
     for n, post in enumerate(posts, 1):
         title = mask(post["title"])
-        evidence.append({"text": f"{title}\n{post['score_text']}", "images": max(post["score_text"].count(IMAGE_MARK), len(added.pop(post["ext_id"], ()))), "media": count_media(post["html"]),
+        placed = local(post["published"])  # a blog can be set to another time zone, and then the raw date can be another day
+        evidence.append({"title": title, "text": f"{title}\n{post['score_text']}", "images": max(post["score_text"].count(IMAGE_MARK), len(added.pop(post["ext_id"], ()))), "media": count_media(post["html"]),
                          "changed": post["state"] == "changed"})
         note = " (alleen de nieuwe tekst in een ouder bericht)" if post["state"] == "changed" else ""
-        blog += [f"[{post['kind']} {n}, geplaatst {post['published'][:16] or 'onbekend'}{note}]", f"Titel: {title}", post["score_text"], ""]
+        blog += [f"[{post['kind']} {n}, geplaatst {placed.strftime('%Y-%m-%d %H:%M') if placed else 'onbekend'}{note}]", f"Titel: {title}", post["score_text"], ""]
     if added:  # photos in posts of day 1 that did not change otherwise: they count as photos, but there is no text to quote
         evidence.append({"text": "", "images": sum(map(len, added.values())), "media": 0, "changed": True, "photo_posts": list(added)})
     blog += [f"</blog-{nonce}>", "Beoordeel dit blog volgens de criteria."]
@@ -195,6 +198,11 @@ def judge_answer(text, schema, evidence, model, day, category):
     if data["suspicious"]["found"]:
         flags.add("instructie")
         result["_suspicious"] = data["suspicious"]["quote"][:400]
+    if data.get("over_dag1", {}).get("found"):
+        flags.add("over_dag1")
+        quote = data["over_dag1"]["quote"]
+        place = next((post for post in evidence if "title" in post and quote_found(quote, post["text"])), {"title": None, "changed": False})
+        result["_dag1"] = {"quote": quote[:400], "title": place["title"], "changed": place["changed"]}
     return result, sorted(flags), total
 
 

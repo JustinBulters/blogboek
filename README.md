@@ -11,7 +11,7 @@ A small self-hosted web app that helps the jury of a hiking event judge particip
 ## How it works
 
 1. A judge enters a pair number. The app reads the public blog and stores a fixed snapshot, so later changes to the blog do not change what is judged.
-2. Judges score the snapshot with checklists. On day 2, only text that is new since day 1 counts.
+2. Judges score the snapshot with checklists. The date of a post decides whether it counts for day 1 or day 2.
 3. The results come out as a table and a CSV file.
 
 Optionally, an AI (Claude) reads every blog twice and makes two independent proposals with quotes. The **Infocheck** then shows what is in the blog, what is missing and what a person must look at. A proposal never counts until a judge confirms it. The AI is off after installation, and photos are never sent to it.

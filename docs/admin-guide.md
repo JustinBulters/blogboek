@@ -4,6 +4,7 @@ For the people who run Blogboek during the event. Setting it up is in [Installat
 
 - [Practice first](#practice-first)
 - [During the event](#during-the-event)
+- [Day 1 or day 2](#day-1-or-day-2)
 - [Infocheck](#infocheck)
 - [AI proposals](#ai-proposals)
 - [Backup and restore](#backup-and-restore)
@@ -13,17 +14,34 @@ For the people who run Blogboek during the event. Setting it up is in [Installat
 
 ## Practice first
 
-Set `OEFENMODUS=true` to use fake blogs and a fake AI, without internet or costs. [example.csv](../example.csv) contains addresses that work in practice mode. To see the day 2 blogs, set the overview to day 2 first. Practice data has its own database in `data/oefening`, so accounts and scores never mix with the real ones. Only the superadmin exists in both: create the other accounts and fill in the sketches and assignments again after switching. The fake AI recognises the sentences of the fake blogs, so the Infocheck gives a realistic mix of results.
+Set `OEFENMODUS=true` to use fake blogs and a fake AI, without internet or costs. [example.csv](../example.csv) contains addresses that work in practice mode. To see the day 2 blogs, set **Beheer > Dag en tijden** to day 2 first. Practice data has its own database in `data/oefening`, so accounts and scores never mix with the real ones. Only the superadmin exists in both: create the other accounts and fill in the sketches and assignments again after switching. The fake AI recognises the sentences of the fake blogs, so the Infocheck gives a realistic mix of results.
 
 After every change in `.env`, choose **Stop**, **Build** and **Start** in Container Manager, or run `sudo docker compose up -d` if you use the [published image](installation.md#published-image-and-automatic-updates). **Restart** alone does not read `.env` again.
 
 ## During the event
 
 - A pair hands in: enter the pair number on the overview. Leave the address empty to use the fixed pattern from the scoring model.
-- **Beheer > Dag en tijden** sets which day the overview opens with. Change it before day 2.
-- Day 2 counts only text that is new since the day 1 snapshot. Take the day 1 snapshot of every pair before the start of day 2.
+- The overview opens with the day of today. **Beheer > Dag en tijden** can fix it to one day.
+- The date of a post decides its day, see [Day 1 or day 2](#day-1-or-day-2). Still take the day 1 snapshot of every pair, as late as possible but before the start of day 2.
 - Cannot read a blog? The overview says why. A judge can upload a PDF, or judge from the blog itself and write that in the remark.
 - Download a backup and the results CSV after each day, and in between.
+
+## Day 1 or day 2
+
+Day 2 starts at `dag2_vanaf` in the scoring model, 06:00 on 29 December. What a pair placed before that counts for day 1, also when it is from before the event. The rest counts for day 2. The app uses Dutch time, whatever time zone the blog has.
+
+| Situation | What the app does |
+|---|---|
+| A post of day 1 gets more text on day 2 | Only the new text counts for day 2. This needs a snapshot from before the change: a blog does not tell which text came when |
+| The same, but the app has no snapshot from before the change | All of it counts for day 1. Both days show **Dag 1 en 2 in één bericht**, and a judge decides |
+| A post is placed or extended on day 1, after the day 1 snapshot | It does not count for day 2. Both days show **Later bericht van dag 1** until the blog is read again for day 1. If day 1 is confirmed, reopen it first: the app never changes a confirmed score |
+| Day 1 is read again after day 2 started | Posts that changed since then keep their earlier version, if the app has one. If other text counts for day 2 as a result, day 2 shows **Dag 2 opnieuw lezen** |
+| Day 1 is read again while a post is away, for example because the pair is editing it | The post does not count, and day 1 shows **Bericht van dag 1 is weg**. Read the blog again later |
+| A post about day 1 is placed after the start of day 2 | It stays with day 2, but the AI does not count it. **Gaat over dag 1** asks a judge to decide |
+| The date of a post is from before a snapshot that did not have it | It counts for day 1, with **Datum klopt misschien niet**. A pair can change the date of a post |
+| The snapshot of day 1 or day 2 is a PDF | A PDF has no dates, so day 2 is what was not in the snapshot of day 1 |
+
+After a change of `dag2_vanaf`, read the blogs again. For another event, change the year in it, and the times in **Beheer > Dag en tijden**.
 
 ## Infocheck
 

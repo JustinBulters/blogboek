@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import db
 from .settings import settings
-from .snapshots import AMSTERDAM
+from .days import AMSTERDAM
 
 log = logging.getLogger("blogboek.backup")
 DB_NAME = "blogboek.sqlite"

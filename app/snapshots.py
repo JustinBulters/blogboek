@@ -1,20 +1,17 @@
-"""Create immutable snapshots and decide which content counts for which day."""
+"""Create immutable snapshots of blogs. Which content counts for which day is decided in days.py."""
 import hashlib
 import os
 import subprocess
 import sys
 import threading
 import uuid
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from dataclasses import replace
 
-from . import db, scoring
+from . import days, db
 from .readers import Blog, Post
 from .settings import settings
-from .textutil import IMAGE_MARK, added_lines, html_to_text, is_repeat, line_set, mask, photo_addresses, sentence_set, text_length
+from .textutil import html_to_text
 
-AMSTERDAM = ZoneInfo("Europe/Amsterdam")
-LITTLE_TEXT = 200
 MAX_PDF = 25 * 1024 * 1024
 _pdf_slots = threading.Semaphore(2)
 
@@ -23,93 +20,34 @@ class SnapshotError(Exception):
     """Dutch message for the user."""
 
 
-def _local(stamp: str) -> datetime | None:
-    try:
-        moment = datetime.fromisoformat(stamp)
-        return moment.astimezone(AMSTERDAM) if moment.tzinfo else moment.replace(tzinfo=AMSTERDAM)
-    except (TypeError, ValueError, OverflowError):
-        return None
-
-
-def _base(pair_id):
-    """Day 1 snapshot and its posts that counted for day 1."""
-    snapshot = db.row("SELECT s.* FROM pair_days d JOIN snapshots s ON s.id=d.snapshot_id WHERE d.pair_id=? AND d.day=1", pair_id)
-    if snapshot is None:
-        return None, []
-    return snapshot, db.rows("SELECT * FROM snapshot_posts WHERE snapshot_id=? AND state='new' ORDER BY ord", snapshot["id"])
-
-
-def classify(posts, texts, day, source, base, base_posts, day2_from):
-    """`texts` is the plain text of each post. Returns [(post, text, state, text that counts)], and a list of warnings."""
-    boundary = day2_from.replace(tzinfo=AMSTERDAM)
-    known = {p["ext_id"]: p["text"] for p in base_posts}
-    base_text = "\n".join(f"{p['title']}\n{p['text']}" for p in base_posts)
-    result, warnings = [], []
-    # A PDF has no post ids, so then the only comparison possible is line by line.
-    by_line = base is not None and "pdf" in (source, base["source"])
-    base_lines, base_sentences = line_set(base_text) if by_line else set(), sentence_set(base_text)
-    for post, text in zip(posts, texts):
-        placed = _local(post.published)
-        late = placed is not None and placed >= boundary
-        state, counts = "new", text
-        if day == 1 and late:
-            state, counts = "same", ""
-            warnings.append("dag1_laat")
-        elif day == 2 and base is None:
-            if placed is not None and not late:
-                state, counts = "same", ""
-        elif day == 2 and (post.ext_id in known or by_line):
-            fresh = added_lines(line_set(known[post.ext_id]) if post.ext_id in known else base_lines, text)
-            if not text_length(fresh) and IMAGE_MARK not in fresh:
-                state, counts = "same", ""
-            elif fresh != text:
-                state, counts = "changed", fresh
-        if day == 2 and base is not None and is_repeat(base_sentences, counts):
-            warnings.append("kopie_dag1")
-        result.append((post, text, state, mask(counts)))
-    if day == 2 and base is None:
-        warnings.append("geen_dag1")
-    if sum(text_length(counts) for *_, counts in result) < LITTLE_TEXT:
-        warnings.append("weinig_tekst")
-    return result, sorted(set(warnings))
-
-
-def photos_added(snapshot) -> dict[str, set[str]]:
-    """Day 2: addresses of photos that were added to posts of day 1, by post id.
-
-    In the text a new photo looks the same as an old one, so such a post can seem unchanged. Only the addresses tell.
-    """
-    if snapshot["day"] != 2 or not snapshot["base_snapshot_id"]:
-        return {}
-    before = {post["ext_id"]: post["html"] for post in db.rows("SELECT ext_id, html FROM snapshot_posts WHERE snapshot_id=?", snapshot["base_snapshot_id"])}
-    found = {}
-    for post in db.rows("SELECT ext_id, html FROM snapshot_posts WHERE snapshot_id=? AND state!='new'", snapshot["id"]):
-        if post["ext_id"] in before and "<img" in post["html"]:
-            fresh = photo_addresses(post["html"]) - photo_addresses(before[post["ext_id"]])
-            if fresh:
-                found[post["ext_id"]] = fresh
-    return found
-
-
 def store(pair_id, day, blog: Blog, url, username, source="web", file=None) -> int | None:
     """Save a new snapshot and make it the active one. Returns None when the content did not change."""
-    model = scoring.active()
-    posts = sorted(blog.posts, key=lambda p: (p.published or "", p.ext_id))
+    posts, boundary, told = blog.posts, days.day2_start(), ""
+    readings = days.history(pair_id, url) if source == "web" else []
+    if day == 1 and readings:
+        earlier = days.as_on_day_one(readings, posts, boundary)
+        posts = [replace(post, **earlier[post.ext_id]) if post.ext_id in earlier else post for post in posts]
+        if earlier:
+            told = "Een of meer berichten zijn gewijzigd na de start van dag 2. Voor dag 1 telt de versie van daarvoor."
+    posts = sorted(posts, key=lambda p: (p.published or "", p.ext_id))
     digest = hashlib.sha256(db.dumps([[p.ext_id, p.kind, p.title, p.html, p.published] for p in posts]).encode()).hexdigest()
     texts = [html_to_text(p.html) for p in posts]  # can take seconds for a huge blog, so not while the database is locked
     with db.tx() as c:
         c.execute("INSERT OR IGNORE INTO pair_days(pair_id,day) VALUES(?,?)", (pair_id, day))
-        current = c.execute("SELECT d.confirmed_at, s.sha256, s.source, s.base_snapshot_id FROM pair_days d LEFT JOIN snapshots s "
+        current = c.execute("SELECT d.confirmed_at, d.snapshot_id, s.sha256, s.source, s.base_snapshot_id FROM pair_days d LEFT JOIN snapshots s "
                             "ON s.id=d.snapshot_id WHERE d.pair_id=? AND d.day=?", (pair_id, day)).fetchone()
         if current["confirmed_at"]:
             raise SnapshotError("De beoordeling is al bevestigd. Heropen die eerst.")
-        base, base_posts = _base(pair_id) if day == 2 else (None, [])
-        base_id = base["id"] if base else None
-        if (current["sha256"], current["source"], current["base_snapshot_id"]) == (digest, source, base_id):
+        base_id = db.value("SELECT snapshot_id FROM pair_days WHERE pair_id=? AND day=1", pair_id) if day == 2 else None
+        base, base_posts = days.base_of(base_id)
+        classified, warnings = days.classify(posts, texts, day, source, base, base_posts, days.known(readings, base, boundary) if day == 2 else {}, boundary)
+        # The same blog can still split in another way, for example after an admin changed the start of day 2.
+        if (current["sha256"], current["source"], current["base_snapshot_id"]) == (digest, source, base_id) and [
+                (p.ext_id, state, counts) for p, _, state, counts in classified] == [
+                (p["ext_id"], p["state"], p["score_text"]) for p in db.rows("SELECT ext_id, state, score_text FROM snapshot_posts WHERE snapshot_id=? ORDER BY ord", current["snapshot_id"])]:
             c.execute("UPDATE pair_days SET read_status='ok', read_message=? WHERE pair_id=? AND day=?",
-                      ("Het blog is niet veranderd sinds de vorige momentopname.", pair_id, day))
+                      (told or "Het blog is niet veranderd sinds de vorige momentopname.", pair_id, day))
             return None
-        classified, warnings = classify(posts, texts, day, source, base, base_posts, model.day2_from)
         snapshot_id = c.execute(
             "INSERT INTO snapshots(pair_id,day,source,taken_at,taken_by,url,platform,file,sha256,base_snapshot_id,warnings) "
             "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -119,7 +57,7 @@ def store(pair_id, day, blog: Blog, url, username, source="web", file=None) -> i
                       "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                       (snapshot_id, n, post.ext_id, post.kind, post.title, post.link, post.published, post.updated, post.html, text, state, counts))
         status = "ok" if posts else "leeg"
-        message = "" if posts else "Het blog bestaat, maar er staan nog geen berichten op."
+        message = told if posts else "Het blog bestaat, maar er staan nog geen berichten op."
         c.execute("UPDATE pair_days SET snapshot_id=?, read_status=?, read_message=? WHERE pair_id=? AND day=?",
                   (snapshot_id, status, message, pair_id, day))
         number = c.execute("SELECT number FROM pairs WHERE id=?", (pair_id,)).fetchone()["number"]

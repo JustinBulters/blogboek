@@ -86,7 +86,7 @@ class ScoringModel:
         for criterion in raw["criteria"]:
             key, name = criterion["id"], criterion["naam"]
             _need(re.fullmatch(r"[a-z][a-z0-9_]{1,30}", str(key)), f"De id '{key}' mag alleen kleine letters, cijfers en _ bevatten.")
-            _need(key not in seen and key not in ("infocheck", "suspicious") and not key.startswith(("schets_", "opdracht_")),
+            _need(key not in seen and key not in ("infocheck", "suspicious", "over_dag1") and not key.startswith(("schets_", "opdracht_")),
                   f"De id '{key}' is dubbel of niet toegestaan.")
             seen.add(key)
             for part in _parts(criterion):
@@ -266,6 +266,8 @@ class ScoringModel:
         if items:
             properties["infocheck"] = obj({**items, "reason": {"type": "string"}, "doubt": {"type": "boolean"}})
         properties["suspicious"] = obj({"found": {"type": "boolean"}, "quote": {"type": "string"}})
+        if day == 2:
+            properties["over_dag1"] = obj({"found": {"type": "boolean"}, "quote": {"type": "string"}})
         return obj(properties)
 
 
