@@ -51,7 +51,7 @@ def test_404_for_a_script_stays_json(browser):
 def test_other_errors_keep_their_message_and_get_the_button(browser):
     reply = browser("anna").get("/admin")
     assert reply.status_code == 403 and "Fout 403" in reply.text and "<p>Alleen een beheerder mag dit.</p>" in reply.text
-    assert "Naar het overzicht" in reply.text and "<svg" not in reply.text
+    assert "Naar het overzicht" in reply.text and "post-done" not in reply.text  # the drawing is for a 404 only
 
 
 # ---------------------------------------------------------------- theme
@@ -60,9 +60,17 @@ def test_every_page_has_the_button_and_sets_the_theme_before_it_draws(browser):
     anna = browser("anna")
     for reply in (browser().get("/login"), anna.get("/"), anna.get("/uitslag"), anna.get("/bestaat-niet")):
         assert reply.text.count("data-thema-knop") == 1
+        assert reply.text.count('<svg class="moon"') == reply.text.count('<svg class="sun"') == 1
         head = reply.text.split("</head>")[0]
         assert '<script src="/static/thema.js"></script>' in head  # no defer, or a dark page flashes white
     assert anna.get("/static/thema.js").status_code == 200
+
+
+def test_the_button_shows_one_icon_and_has_a_name():
+    """The moon in the light theme, the sun in the dark one. An icon says nothing to a screen reader, so the name stays."""
+    assert ":root[data-thema=donker] .moon, :root[data-thema=licht] .sun { display: none; }" in CSS
+    script = (STATIC / "thema.js").read_text(encoding="utf-8")
+    assert '=== "donker" ? "Lichte weergave" : "Donkere weergave"' in script and 'setAttribute("aria-label", name)' in script
 
 
 def test_dark_changes_every_colour_and_print_stays_light():

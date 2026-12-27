@@ -6,9 +6,9 @@
   const apply = () => {
     root.dataset.thema = ["licht", "donker"].includes(saved()) ? saved() : device.matches ? "donker" : "licht";
     for (const button of document.querySelectorAll("[data-thema-knop]")) {
-      const next = root.dataset.thema === "donker" ? "licht" : "donker";
-      button.textContent = next === "donker" ? "Donker" : "Licht";
-      button.setAttribute("aria-label", `${button.textContent}e weergave`);
+      const name = root.dataset.thema === "donker" ? "Lichte weergave" : "Donkere weergave";
+      button.setAttribute("aria-label", name);
+      button.title = name;
       button.hidden = false;
     }
   };
