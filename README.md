@@ -41,7 +41,8 @@ notepad '\\nas.example\docker\blogboek\.env'
 | Setting | Value |
 |---|---|
 | `ANTHROPIC_API_KEY_SONNET` | API key from the Claude Console. May stay empty if you do not use the AI. |
-| `SETUP_TOKEN` | A long random code for creating the first admin. `[guid]::NewGuid().ToString('N')` makes one. |
+| `SUPERADMIN_USERNAME` | Login name of the superadmin: 2 to 40 letters (a-z), digits, dots, dashes or underscores. Make it hard to guess: many wrong logins lock a name for 15 minutes. |
+| `SUPERADMIN_PASSWORD` | At least 10 characters, only letters and digits, because Docker can change `$`, `#` and quotes. `[guid]::NewGuid().ToString('N')` makes one. |
 | `PUBLIC_HOST` | The public name, for example `blogboek.example.nl` |
 | `TRUSTED_PROXIES` | Address of the reverse proxy. Keep `172.16.0.0/12` in the list, because Docker often shows its own gateway. Example: `172.16.0.0/12,192.0.2.5` |
 | `PUID`, `PGID` | Number of the NAS user that owns the data. Run `id <username>` over SSH, or keep the default. |
@@ -80,19 +81,27 @@ Never open port 56003 to the internet: it has no encryption. Allow it only from 
 
 ### 5. First login
 
-Open `https://blogboek.example.nl/setup`, enter the `SETUP_TOKEN` and create the first admin. Then, in **Beheer**:
+Open `https://blogboek.example.nl` and log in with the superadmin from `.env`. Then, in **Beheer**:
 
-1. Create a second admin and an account for every judge.
+1. Create at least one admin and an account for every judge. Each new account gets a temporary password, which its owner replaces at the first login.
 2. Import the pairs, or let judges add them by pair number. The CSV starts with `koppelnummer,categorie,url`; see [example.csv](example.csv). A semicolon works too.
 3. Check the scoring model: number of posts, sketches and assignments per day, and the start of day 2.
 
-`/setup` closes for good once an account exists.
+| | Superadmin | Admin (Beheerder) | Judge (Jurylid) |
+|---|---|---|---|
+| Judge blogs, see the results | yes | yes | yes |
+| Open **Beheer**: prompt, scoring model, pairs, AI, backups | yes | yes | no |
+| Add, block or reset judges | yes | yes | no |
+| Add, block or reset admins | yes | no | no |
+| Restore a backup | yes | no | no |
+
+There is one superadmin, and `.env` always wins: at every start the app takes over the name and password from there. The password cannot be changed in the app.
 
 ## Practice first
 
-Set `OEFENMODUS=true` to use fake blogs and a fake AI, without internet or costs. [example.csv](example.csv) contains addresses that work in practice mode. To see the day 2 blogs, set the overview to day 2 first. Practice data has its own database in `data/oefening`, so accounts and scores never mix with the real ones. You go through `/setup` again after switching.
+Set `OEFENMODUS=true` to use fake blogs and a fake AI, without internet or costs. [example.csv](example.csv) contains addresses that work in practice mode. To see the day 2 blogs, set the overview to day 2 first. Practice data has its own database in `data/oefening`, so accounts and scores never mix with the real ones. Only the superadmin exists in both: create the other accounts again after switching.
 
-After every change in `.env`, choose **Stop**, **Build** and **Start** in Container Manager. **Restart** alone does not read `.env` again.
+After every change in `.env`, choose **Stop**, **Build** and **Start** in Container Manager, or run `sudo docker compose up -d` if you use the [published image](#published-image-and-automatic-updates). **Restart** alone does not read `.env` again.
 
 ## During the event
 
@@ -114,7 +123,7 @@ When a spending limit is reached or the key is wrong, the AI switches itself off
 
 **Beheer > Back-up** makes a zip with the database and PDFs. Download it to another device. It contains participant data, so store it safely.
 
-To restore: upload the zip on the same page, then restart the project. The app checks the file, saves the current state as a new backup, and then replaces it. Everyone has to log in again. If the app no longer starts, put the zip in `data/restore` yourself and restart.
+To restore: log in as the superadmin, upload the zip on the same page, then restart the project. The app checks the file, refuses one that was edited or made by a version with another database layout, saves the current state as a new backup, and then replaces it. Everyone has to log in again. If the app no longer starts, put the zip in `data/restore` yourself and restart.
 
 ## Update and roll back
 
@@ -125,6 +134,23 @@ Roll back to the previous version, followed by the same **Stop**, **Build** and 
 ```powershell
 .\deploy\deploy.ps1 -Target '\\nas.example\docker\blogboek' -Rollback
 ```
+
+## Published image and automatic updates
+
+Instead of building on the NAS, you can run the published image. Every push to `main` that changes more than documentation runs the tests, builds the image, starts it once and then publishes it as `ghcr.io/justinbulters/blogboek:latest`. [deploy/compose.yaml](deploy/compose.yaml) runs that image, plus a small Watchtower that checks for a new one every 2 minutes. It updates the `blogboek` container only, and another Watchtower on the same NAS leaves `blogboek` alone.
+
+This replaces steps 1 and 3 of the installation. Put `compose.yaml` and a filled-in `.env` in the project folder, create the folder `data` there, and start it over SSH:
+
+```sh
+cd /volume1/docker/blogboek && sudo docker compose pull && sudo docker compose up -d
+```
+
+- **Verify:** `sudo docker ps --filter name=blogboek` shows two containers, and `sudo docker logs blogboek-watchtower` shows a check every 2 minutes.
+- **After a change in `.env` or `compose.yaml`:** run the same command again. Watchtower replaces the image only and keeps the old settings.
+- **Every update restarts the app.** Open pages keep working after that, but do not push to `main` while the jury is busy. To pause updates: `sudo docker compose stop updater`.
+- **Roll back:** replace `latest` in `compose.yaml` with the `sha-<commit>` tag of an older version and run the command again. That tag never changes, so updates stop until you put `latest` back.
+
+`compose.yaml` wins over `docker-compose.yml` in the same folder. To go back to building on the NAS, remove it first.
 
 ## Fallback: if the app, the NAS or the internet fails
 
@@ -143,11 +169,12 @@ Export the results, then use **Beheer > Alles verwijderen**. That deletes pairs,
 
 | What you see | What to do |
 |---|---|
-| The container stops at once | Read the log in Container Manager. It names the setting that is wrong, usually `PUID` or folder permissions. |
+| The container stops at once | Read the log in Container Manager. It names the setting that is wrong: `PUID`, folder permissions, or the superadmin in `.env`. |
 | Login page returns after logging in | You are on http. Use the https address. |
 | "Deze aanvraag komt niet van Blogboek zelf" | `PUBLIC_HOST` differs from the address in the browser. |
 | "Te veel mislukte pogingen" for everyone | The app sees one address for all visitors. Fix `TRUSTED_PROXIES`. |
-| All admins lost their password | Restore a backup from when it was known, or put a copy of `data` aside and start empty. |
+| An admin lost their password | The superadmin makes a new temporary one in **Beheer > Gebruikers**. |
+| The superadmin password is lost or must change | Change `SUPERADMIN_PASSWORD` in `.env`, then recreate the container as after every [change in `.env`](#practice-first). |
 
 ## Development
 
