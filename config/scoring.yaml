@@ -28,7 +28,7 @@ verschil_drempel: 3
 # These are examples. Enter the real list in the app, under Beheer: this repository is public.
 # The letters behind a number say which categories come there, with the letters from "categorieen":
 # 1JSV is for everyone, 2JS not for veteranen, 4V only for veteranen. Without letters it is for everyone.
-# On the screen and for the AI it is Post 1, Post 2 and Post 4. A name such as "Post Molen" is possible too.
+# The app shows these names as they are. A name such as "Post Molen" is possible too.
 posten:
   1: [Post 1, Post 2, Post 3, Post 4]
   2: [Post 1, Post 2, Post 3, Post 4]

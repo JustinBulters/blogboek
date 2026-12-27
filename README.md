@@ -85,7 +85,7 @@ Open `https://blogboek.example.nl` and log in with the superadmin from `.env`. T
 
 1. Create at least one admin and an account for every judge. Each new account gets a temporary password, which its owner replaces at the first login.
 2. Import the pairs, or let judges add them by pair number. The CSV starts with `koppelnummer,categorie,url`; see [example.csv](example.csv). A semicolon works too.
-3. Check the scoring model: the start of day 2, and enter the posts of each day. The letters behind a post number say which categories come there: `1JSV` is for everyone, `2JS` not for veteranen, `4V` only for veteranen. The app shows them as Post 1, Post 2 and Post 4. The four posts per day in `config/scoring.yaml` are examples: do not put the real list there in a public repository.
+3. Check the scoring model: the start of day 2, and enter the posts of each day. The letters behind a post number say which categories come there: `1JSV` is for everyone, `2JS` not for veteranen, `4V` only for veteranen. The app shows these names as they are. The four posts per day in `config/scoring.yaml` are examples: do not put the real list there in a public repository.
 4. Fill in the sketches and assignments from the route booklet, in the same scoring model, before the AI starts. Use a list of names, a number, or `geen` for a day without any. `0` means not filled in yet, and then the Infocheck never says **Compleet**:
 
    ```yaml

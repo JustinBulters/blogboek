@@ -79,7 +79,7 @@ class ScoringModel:
             for category in self.categories:
                 posts = self.posts(day, category)
                 _need(0 < len(posts) <= 20, f"Vul voor dag {day} 1 tot 20 posten in waar {category} komen.")
-                _need(len(set(posts)) == len(posts), f"Een post staat voor {category} dubbel in de lijst van dag {day}.")
+                _need(len(set(map(self._number, posts))) == len(posts), f"Een post staat voor {category} dubbel in de lijst van dag {day}.")
                 for group in ("schetsen", "opdrachten"):
                     self._check_listed(group, day, category)
         seen = set()
@@ -159,6 +159,10 @@ class ScoringModel:
         letters = found[0].upper() if found else ""
         return letters if set(letters) & set(map(self._letter, self.categories)) else ""
 
+    def _number(self, post) -> str:
+        """2 for 2JS and for Post 2, to find a post that is in the list twice."""
+        return (VISITORS.sub("", post) if self._visitors(post) else post).removeprefix("Post ")
+
     def _own_posts(self, day, category):
         return ((self.raw.get("posten_per_categorie") or {}).get(category) or {}).get(day)
 
@@ -172,15 +176,12 @@ class ScoringModel:
                 _need(not wrong, f"Post {post}: geen categorie heeft de letter {', '.join(wrong)}. Gebruik {', '.join(sorted(known))}.")
 
     def posts(self, day, category) -> list[str]:
-        """The posts where this category comes, in order, without the letters: Post 2 for 2JS."""
+        """The posts where this category comes, in order, by their own name, such as 2JS. A bare 2 becomes Post 2."""
         own, names = self._own_posts(day, category), []
         for post in own or self.raw["posten"][day]:
             letters, name = self._visitors(post), str(post).strip()
-            if letters:
-                if not own and self._letter(category) not in letters:
-                    continue
-                name = VISITORS.sub("", name)
-            names.append(f"Post {name}" if name.isdigit() else name)
+            if own or not letters or self._letter(category) in letters:
+                names.append(f"Post {name}" if name.isdigit() else name)
         return names
 
     def criteria(self, day) -> list[dict]:

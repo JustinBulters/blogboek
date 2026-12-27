@@ -53,7 +53,8 @@ def build(snapshot, model, category):
     day, nonce = snapshot["day"], secrets.token_hex(6)
     posts = db.rows("SELECT * FROM snapshot_posts WHERE snapshot_id=? AND state!='same' ORDER BY ord", snapshot["id"])
     lines = [model.prompt.strip(), "", RULES.format(nonce=nonce), "", f"Je beoordeelt dag {day}. De posten van deze dag, op volgorde. "
-             "post1, post2 enzovoort is alleen de plek in deze lijst, het echte nummer of de naam staat erachter:"]
+             "post1, post2 enzovoort is alleen de plek in deze lijst, de naam van de post staat erachter. Bij een naam als 2JS is 2 het nummer van de post. "
+             "De letters zeggen alleen welke categorieën er komen. In het blog staat meestal gewoon post 2:"]
     lines += [f"- post{n}: {name}" for n, name in enumerate(model.posts(day, category), 1)]
     lines += ["", "Criteria:"]
     for c in model.criteria(day):

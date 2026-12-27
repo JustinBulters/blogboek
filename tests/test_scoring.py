@@ -39,28 +39,29 @@ def lists(**days):
     return ScoringModel.parse(with_posts(YAML, **days), "prompt")
 
 
-@pytest.mark.parametrize("day,category,numbers", [
-    (1, "junioren", (1, 2, 3)), (1, "senioren", (1, 2, 3)), (1, "veteranen", (1, 3, 4)),
-    (2, "junioren", (5, 6, 7)), (2, "senioren", (5, 6, 7)), (2, "veteranen", (5, 6, 7))])
-def test_letters_say_which_category_comes_to_a_post(day, category, numbers):
-    assert lists().posts(day, category) == [f"Post {n}" for n in numbers]
+@pytest.mark.parametrize("day,category,names", [
+    (1, "junioren", "1JSV 2JS 3JSV"), (1, "senioren", "1JSV 2JS 3JSV"), (1, "veteranen", "1JSV 3JSV 4V"),
+    (2, "junioren", "5JSV 6JS 7JSV"), (2, "senioren", "5JSV 6JS 7JSV"), (2, "veteranen", "5JSV 6V 7JSV")])
+def test_letters_say_which_category_comes_to_a_post(day, category, names):
+    assert lists().posts(day, category) == names.split()
 
 
 @pytest.mark.parametrize("post,visitors", [
     ("2J", "j"), ("2S", "s"), ("2V", "v"), ("2JS", "js"), ("2JV", "jv"), ("2SV", "sv"), ("2VSJ", "jsv"), ("2js", "js"), ("Post 2JS", "js"), ("2", "jsv"), ("Post 2", "jsv")])
 def test_every_combination_of_letters(post, visitors):
     model = lists(day1=f"1JSV, {post}")
-    assert "".join(c[0] for c in model.categories if "Post 2" in model.posts(1, c)) == visitors
+    assert "".join(c[0] for c in model.categories if len(model.posts(1, c)) == 2) == visitors
+    assert {name for c in model.categories for name in model.posts(1, c)} == {"1JSV", "Post 2" if post == "2" else post}
 
 
 @pytest.mark.parametrize("post,name", [("Post Molen", "Post Molen"), ("Kerk", "Kerk"), ("2b", "2b"), ("Brug JSV", "Brug JSV")])
 def test_a_name_without_category_letters_is_for_everyone(post, name):
     model = lists(day1=f"1JSV, {post}")
-    assert all(model.posts(1, c) == ["Post 1", name] for c in model.categories)
+    assert all(model.posts(1, c) == ["1JSV", name] for c in model.categories)
 
 
 @pytest.mark.parametrize("day1,message", [
-    ("1JSV, 2JX", "Post 2JX: geen categorie heeft de letter X"), ("1JSV, 2S, 2SV", "voor senioren dubbel"), ("1JSV, {a: b}", "lijst met posten"), ("1SV, 2V", "waar junioren komen")])
+    ("1JSV, 2JX", "Post 2JX: geen categorie heeft de letter X"), ("1JSV, 2S, 2SV", "voor senioren dubbel"), ("1JSV, 2, 2JS", "voor junioren dubbel"), ("Post 1, 1V", "voor veteranen dubbel"), ("1JSV, {a: b}", "lijst met posten"), ("1SV, 2V", "waar junioren komen")])
 def test_wrong_posts_are_refused(day1, message):
     with pytest.raises(ModelError, match=message):
         lists(day1=day1)
@@ -73,7 +74,7 @@ def test_posts_must_be_a_list():
 
 def test_an_own_list_for_a_category_wins():
     model = ScoringModel.parse(with_posts(YAML).replace("posten:\n", "posten_per_categorie:\n  veteranen: {1: [1, 2JS, Kerk]}\nposten:\n", 1), "prompt")
-    assert model.posts(1, "veteranen") == ["Post 1", "Post 2", "Kerk"] and len(model.posts(1, "senioren")) == 3 and len(model.posts(2, "veteranen")) == 3
+    assert model.posts(1, "veteranen") == ["Post 1", "2JS", "Kerk"] and len(model.posts(1, "senioren")) == 3 and len(model.posts(2, "veteranen")) == 3
 
 
 def test_a_post_for_others_does_not_make_scores_outdated():
