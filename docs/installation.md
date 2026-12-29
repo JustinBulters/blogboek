@@ -114,7 +114,7 @@ There is one superadmin, and `.env` always wins: at every start the app takes ov
 
 ## Published image and automatic updates
 
-Instead of building on the NAS, you can run the published image. Every push to `main` that changes more than documentation runs the tests, builds the image, starts it once and then publishes it as `ghcr.io/justinbulters/blogboek:latest`. [deploy/compose.yaml](../deploy/compose.yaml) runs that image, plus a small Watchtower that checks for a new one every 2 minutes. It updates the `blogboek` container only, and another Watchtower on the same NAS leaves `blogboek` alone.
+Instead of building on the NAS, you can run the published image. Every push to `main` that changes more than documentation runs the tests, builds the image, starts it once and then publishes it as `ghcr.io/justinbulters/blogboek:latest`. [deploy/compose.yaml](../deploy/compose.yaml) runs that image. It does not update itself: that needs a [Watchtower](https://watchtower.nickfedor.com/) on the same NAS, without a scope, for example one that checks every hour for all containers. Without Watchtower, run the command below again to update.
 
 This replaces steps 1 and 3 of the installation. Put `compose.yaml` and a filled-in `.env` in the project folder, create the folder `data` there, and start it over SSH:
 
@@ -122,9 +122,9 @@ This replaces steps 1 and 3 of the installation. Put `compose.yaml` and a filled
 cd /volume1/docker/blogboek && sudo docker compose pull && sudo docker compose up -d
 ```
 
-- **Verify:** `sudo docker ps --filter name=blogboek` shows two containers, and `sudo docker logs blogboek-watchtower` shows a check every 2 minutes.
+- **Verify:** `sudo docker ps --filter name=blogboek` shows one healthy container. After the next check, the log of your Watchtower shows no errors for `blogboek`.
 - **After a change in `.env` or `compose.yaml`:** run the same command again. Watchtower replaces the image only and keeps the old settings.
-- **Every update restarts the app.** Open pages keep working after that, but do not push to `main` while the jury is busy. To pause updates: `sudo docker compose stop updater`.
+- **Every update restarts the app.** Open pages keep working after that, but do not push to `main` while the jury is busy. To pause updates: stop your Watchtower, which pauses them for all its containers.
 - **Roll back:** replace `latest` in `compose.yaml` with the `sha-<commit>` tag of an older version and run the command again. That tag never changes, so updates stop until you put `latest` back.
 
 `compose.yaml` wins over `docker-compose.yml` in the same folder. To go back to building on the NAS, remove it first.

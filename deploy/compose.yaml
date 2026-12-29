@@ -1,4 +1,5 @@
-# Runs the published image and keeps it up to date. Copy this file to the project folder on the NAS.
+# Runs the published image. Copy this file to the project folder on the NAS.
+# It does not update itself: a Watchtower that already runs on the NAS does that.
 # Docker Compose prefers compose.yaml over docker-compose.yml, which builds from source instead.
 # Keep the limits below equal to those in docker-compose.yml.
 name: blogboek
@@ -12,8 +13,6 @@ services:
       - "56003:8000"          # plain HTTP, only for the reverse proxy
     volumes:
       - ./data:/data          # must be a local volume of the NAS, not a network share
-    labels:
-      com.centurylinklabs.watchtower.scope: blogboek
     restart: unless-stopped
     stop_grace_period: 90s    # lets a running AI request finish, so it is not paid twice
     read_only: true
@@ -29,29 +28,4 @@ services:
       driver: json-file
       options:
         max-size: 10m
-        max-file: "3"
-
-  # Checks for a new image every 2 minutes, for the container named blogboek only.
-  # The scope keeps it apart from another Watchtower on the same NAS: that one skips blogboek,
-  # and this one never touches anything else. It needs the label on itself too, or the other
-  # Watchtower would see it as a duplicate and remove it.
-  updater:
-    image: nickfedor/watchtower:1.26.0
-    container_name: blogboek-watchtower
-    command: ["--scope", "blogboek", "--interval", "120", "--cleanup", "blogboek"]
-    labels:
-      com.centurylinklabs.watchtower.scope: blogboek
-    environment:
-      TZ: Europe/Amsterdam
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /root/.docker/config.json:/config.json:ro   # login for ghcr.io; remove this line if the image is public
-    restart: unless-stopped
-    mem_limit: 128m
-    security_opt:
-      - no-new-privileges:true
-    logging:
-      driver: json-file
-      options:
-        max-size: 1m
         max-file: "3"

@@ -2,7 +2,7 @@ name: Test and publish image
 
 # Every push to main: run the tests, build the image, start it once, and only then
 # publish it as ghcr.io/<owner>/blogboek:latest. A NAS that follows :latest picks it up
-# within minutes, so a push to main restarts the live app. Changes to documentation do not.
+# at its next check, so a push to main restarts the live app. Changes to documentation do not.
 # Each image also gets a sha-<commit> tag, to go back to an older version.
 # Actions are pinned to full commit SHAs, so a moved tag cannot change what runs.
 on:
